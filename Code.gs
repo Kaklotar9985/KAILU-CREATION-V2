@@ -1,4 +1,4 @@
-const STORE_EMAIL = "kaklotar.brothers@gmail.com";
+const STORE_EMAIL = "kaklotar.brothers@gmail.com"; 
 const SHEET_ID = "1ioCvrQBjfpWHc_zG2kNSR70HT1UANF_b7tDtQLlh4P8";
 // This is the TAB name at the bottom of the spreadsheet, not the spreadsheet file name.
 const SHEET_NAME = "Kailu Creation Orders Management";
