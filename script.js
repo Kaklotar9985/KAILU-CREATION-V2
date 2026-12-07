@@ -3,7 +3,7 @@
 // digits only. Example India: "919876543210" (no +, spaces, or hyphens).
 
 const WHATSAPP_NUMBER = "918160621151"; // Optional WhatsApp fallback
-const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_JTtpexuDUouddP2nfpKI9raCxQ5U8OBsAkLAvgWMBNhr6PvEU_-RpVSGwiU3PY_H/exec" 
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzsGVi9Zw9p7tU2DyKLuOH8XYQazB5HOrGiuMR__NKslM-dOMdARYO37lUDHLxgipZq/exec" 
 //"https://script.google.com/macros/s/AKfycbyIyoGbUmWSd3I164G45QWCnyz4FQcQiYgH5LMTnVYMg5DoH9dMh-6EljOoo4WqLmXSPw/exec";
 const CURRENCY = "INR";
 
