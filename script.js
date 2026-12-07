@@ -30,16 +30,14 @@ function isImageAvailable(src) {
 
 const PINCODE_DATA = window.KAILU_PINCODE_DATA || Object.create(null);
 
-function setPincodeFeedback(message, status = "info") {
-  const feedback = $("#pincodeFeedback");
+function setPincodeFeedback(message, status = "info", target = null) {
+  const feedback = target || $("#pincodeFeedback");
   if (!feedback) return;
   feedback.textContent = message;
   feedback.dataset.status = status;
 }
 
-function clearAutoLocationFields() {
-  const city = $("#city");
-  const state = $("#state");
+function clearAutoLocationFields(city = $("#city"), state = $("#state")) {
   if (city) city.value = "";
   if (state) state.value = "";
   if (city) city.classList.remove("field-invalid");
@@ -48,9 +46,10 @@ function clearAutoLocationFields() {
 
 // Uses the supplied courier serviceability list. District is shown in the City field.
 function validatePincode(options = {}) {
-  const pincodeField = $("#pincode");
-  const cityField = $("#city");
-  const stateField = $("#state");
+  const pincodeField = options.pincodeField || $("#pincode");
+  const cityField = options.cityField || $("#city");
+  const stateField = options.stateField || $("#state");
+  const feedbackElement = options.feedbackElement || null;
   if (!pincodeField || !cityField || !stateField) {
     return { valid: false, message: "Pincode validation is unavailable." };
   }
@@ -60,30 +59,30 @@ function validatePincode(options = {}) {
   pincodeField.setAttribute("aria-invalid", "false");
 
   if (!/^[0-9]{6}$/.test(pin)) {
-    clearAutoLocationFields();
+    clearAutoLocationFields(cityField, stateField);
     if (showIncomplete) {
       const message = pin ? "Please enter a valid 6-digit PIN code." : "Please enter your 6-digit PIN code.";
       pincodeField.classList.add("field-invalid");
       pincodeField.setAttribute("aria-invalid", "true");
-      setPincodeFeedback(message, "error");
+      setPincodeFeedback(message, "error", feedbackElement);
       return { valid: false, message };
     }
     pincodeField.classList.remove("field-invalid");
     if (pin.length > 0) {
-      setPincodeFeedback(`Enter ${Math.max(0, 6 - pin.length)} more digit${6 - pin.length === 1 ? "" : "s"} to look up City and State.`, "info");
+      setPincodeFeedback(`Enter ${Math.max(0, 6 - pin.length)} more digit${6 - pin.length === 1 ? "" : "s"} to look up City and State.`, "info", feedbackElement);
     } else {
-      setPincodeFeedback("Enter a 6-digit PIN code to fill City and State automatically.", "info");
+      setPincodeFeedback("Enter a 6-digit PIN code to fill City and State automatically.", "info", feedbackElement);
     }
     return { valid: false, message: "Enter a valid 6-digit PIN code." };
   }
 
   const match = PINCODE_DATA[pin];
   if (!match) {
-    clearAutoLocationFields();
+    clearAutoLocationFields(cityField, stateField);
     const message = `PIN code ${pin} was not found in the courier serviceability list. Please check the PIN code.`;
     pincodeField.classList.add("field-invalid");
     pincodeField.setAttribute("aria-invalid", "true");
-    setPincodeFeedback(`✕ ${message}`, "error");
+    setPincodeFeedback(`✕ ${message}`, "error", feedbackElement);
     return { valid: false, message };
   }
 
@@ -96,13 +95,13 @@ function validatePincode(options = {}) {
     const message = `PIN code found (${match.district}, ${match.state}), but Cash on Delivery is not available for this PIN. Please use another PIN code.`;
     pincodeField.classList.add("field-invalid");
     pincodeField.setAttribute("aria-invalid", "true");
-    setPincodeFeedback(`✕ ${message}`, "error");
+    setPincodeFeedback(`✕ ${message}`, "error", feedbackElement);
     return { valid: false, message, record: match };
   }
 
   pincodeField.classList.remove("field-invalid");
   pincodeField.setAttribute("aria-invalid", "false");
-  setPincodeFeedback(`✓ Delivery available for ${match.district}, ${match.state} (Cash on Delivery).`, "success");
+  setPincodeFeedback(`✓ Delivery available for ${match.district}, ${match.state} (Cash on Delivery).`, "success", feedbackElement);
   return { valid: true, message: "Pincode verified.", record: match };
 }
 
@@ -2732,12 +2731,513 @@ function showKailuExitConfirmation(backDelta = 2) {
   if (stayOnWebsiteButton) stayOnWebsiteButton.focus({ preventScroll: true });
 }
 
+// ============================================================================
+// KAILU CREATION — Customer Order Tracking (independent of checkout flow)
+// The same-origin Cloudflare Pages Function proxies verified actions to Apps Script.
+// ============================================================================
+const KAILU_TRACKING_API_URL = "/api/order-tracking";
+const KAILU_TRACKING_STATUS_STEPS = [
+  "New", "Order Received", "Order Confirmed", "Processing", "Packed",
+  "Shipping", "Shipped", "Out for Delivery", "Delivered"
+];
+const KAILU_TRACKING_EDITABLE_STATUSES = new Set(["new", "order received", "order confirmed", "processing", "packed"]);
+let kailuTrackingIdentity = null;
+let kailuTrackingOrders = [];
+let kailuTrackingEditingOrderId = "";
+let kailuTrackingCancelOrderId = "";
+let kailuTrackingSuccessTitle = "";
+let kailuTrackingSuccessMessage = "";
+
+const kailuTrackingModal = $("#orderTrackingModal");
+const kailuTrackingEditModal = $("#trackingEditModal");
+const kailuTrackingCancelModal = $("#trackingCancelModal");
+const kailuTrackingSuccessModal = $("#trackingSuccessModal");
+const kailuTrackingVerifyForm = $("#trackingVerifyForm");
+const kailuTrackingEditForm = $("#trackingEditForm");
+const kailuTrackingOrdersList = $("#trackingOrdersList");
+
+async function callKailuTrackingApi(action, payload = {}) {
+  const response = await fetch(KAILU_TRACKING_API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    body: JSON.stringify({ action, ...payload }),
+    cache: "no-store",
+    credentials: "same-origin"
+  });
+  const bodyText = await response.text();
+  let data;
+  try { data = JSON.parse(bodyText); }
+  catch (_) { throw new Error("ઓર્ડર Tracking સેવા હાલમાં ઉપલબ્ધ નથી. Cloudflare Backend Deployment તપાસો."); }
+  if (!response.ok || !data || typeof data !== "object") {
+    throw new Error((data && data.message) || "Request પૂર્ણ થઈ શકી નથી.");
+  }
+  return data;
+}
+
+function openKailuOrderTracking(options = {}) {
+  if (!kailuTrackingModal) return;
+  if (kailuTrackingModal.hidden) {
+    kailuTrackingModal.hidden = false;
+    document.body.classList.add("tracking-modal-open");
+    if (options.fromHistory !== true) pushKailuUiHistory("tracking");
+  }
+  if (!kailuTrackingIdentity) {
+    const name = $("#trackingCustomerName");
+    if (name) window.setTimeout(() => name.focus({ preventScroll: true }), 50);
+  }
+}
+
+function closeKailuOrderTracking(options = {}) {
+  if (!kailuTrackingModal || kailuTrackingModal.hidden) return;
+  if (!options.fromPopstate && !options.skipHistory) {
+    const state = getKailuHistoryState();
+    if (state.kailuApp === true && ["tracking", "tracking-edit", "tracking-cancel", "tracking-success"].includes(state.kailuUI)) {
+      if (state.kailuUI !== "tracking") {
+        history.go(-1);
+        return;
+      }
+      history.back();
+    }
+  }
+  kailuTrackingModal.hidden = true;
+  document.body.classList.remove("tracking-modal-open");
+  closeKailuTrackingEdit({ fromPopstate: true, skipHistory: true });
+  closeKailuTrackingCancel({ fromPopstate: true, skipHistory: true });
+  closeKailuTrackingSuccess({ fromPopstate: true, skipHistory: true });
+  kailuTrackingIdentity = null;
+  kailuTrackingOrders = [];
+  kailuTrackingEditingOrderId = "";
+  kailuTrackingCancelOrderId = "";
+  if (kailuTrackingOrdersList) kailuTrackingOrdersList.replaceChildren();
+  if (kailuTrackingVerifyForm) kailuTrackingVerifyForm.reset();
+  const verificationPanel = $("#trackingVerificationPanel");
+  const ordersPanel = $("#trackingOrdersPanel");
+  if (verificationPanel) verificationPanel.hidden = false;
+  if (ordersPanel) ordersPanel.hidden = true;
+  const verifyMessage = $("#trackingVerifyMessage");
+  if (verifyMessage) { verifyMessage.textContent = ""; verifyMessage.classList.remove("is-success"); }
+}
+
+function normalizeTrackingStatus(status) {
+  return String(status || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function trackingStatusClass(status) {
+  return normalizeTrackingStatus(status).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "unknown";
+}
+
+function canCustomerEditTrackingOrder(order) {
+  return KAILU_TRACKING_EDITABLE_STATUSES.has(normalizeTrackingStatus(order.orderStatus)) && !String(order.awbId || "").trim();
+}
+
+function resolveTrackingProduct(sku) {
+  const value = String(sku || "").trim();
+  if (!value || !Array.isArray(products)) return null;
+  return products
+    .filter(product => String(product.baseSku || "") === value ||
+      (String(product.baseSku || "") && value.startsWith(String(product.baseSku) + "_")) ||
+      (product.variants || []).some(variant => String(variant.sku || "") === value))
+    .sort((a, b) => String(b.baseSku || "").length - String(a.baseSku || "").length)[0] || null;
+}
+
+const KAILU_TRACKING_LOCAL_IMAGE_INDEX = {"Batak_black":["images/Product_Photos/Batak_black-01.webp","images/Product_Photos/Batak_black-02.webp","images/Product_Photos/Batak_black-03.webp","images/Product_Photos/Batak_black-04.webp","images/Meta_Catalog_Images/Batak_black-01.jpg"],"Batak_blu":["images/Product_Photos/Batak_blu-01.webp","images/Product_Photos/Batak_blu-02.webp","images/Product_Photos/Batak_blu-03.webp","images/Product_Photos/Batak_blu-04.webp","images/Meta_Catalog_Images/Batak_blu-01.jpg"],"Batak_green":["images/Product_Photos/Batak_green-01.webp","images/Product_Photos/Batak_green-02.webp","images/Product_Photos/Batak_green-03.webp","images/Product_Photos/Batak_green-04.webp","images/Meta_Catalog_Images/Batak_green-01.jpg"],"Batak_maroon":["images/Product_Photos/Batak_maroon-01.webp","images/Product_Photos/Batak_maroon-02.webp","images/Product_Photos/Batak_maroon-03.webp","images/Product_Photos/Batak_maroon-04.webp","images/Meta_Catalog_Images/Batak_maroon-01.jpg"],"Black_Kurti_Paint":["images/Product_Photos/Black_Kurti_Paint-01.webp","images/Product_Photos/Black_Kurti_Paint-02.webp","images/Product_Photos/Black_Kurti_Paint-03.webp","images/Product_Photos/Black_Kurti_Paint-04.webp","images/Meta_Catalog_Images/Black_Kurti_Paint-01.jpg"],"Black_Kurti_With_Sharara":["images/Product_Photos/Black_Kurti_With_Sharara-01.webp","images/Product_Photos/Black_Kurti_With_Sharara-02.webp","images/Product_Photos/Black_Kurti_With_Sharara-03.webp","images/Product_Photos/Black_Kurti_With_Sharara-04.webp","images/Product_Photos/Black_Kurti_With_Sharara-05.webp","images/Meta_Catalog_Images/Black_Kurti_With_Sharara-01.jpg"],"Blue_Kurti_With_Sharara":["images/Product_Photos/Blue_Kurti_With_Sharara-01.webp","images/Product_Photos/Blue_Kurti_With_Sharara-02.webp","images/Product_Photos/Blue_Kurti_With_Sharara-03.webp","images/Product_Photos/Blue_Kurti_With_Sharara-04.webp","images/Product_Photos/Blue_Kurti_With_Sharara-05.webp","images/Meta_Catalog_Images/Blue_Kurti_With_Sharara-01.jpg","images/Meta_Catalog_Images/Blue_Kurti_With_Sharara-02.jpg","images/Meta_Catalog_Images/Blue_Kurti_With_Sharara-03.jpg","images/Meta_Catalog_Images/Blue_Kurti_With_Sharara-04.jpg","images/Meta_Catalog_Images/Blue_Kurti_With_Sharara-05.jpg"],"Cream_Ethnic":["images/Product_Photos/Cream_Ethnic-01.webp","images/Product_Photos/Cream_Ethnic-02.webp","images/Product_Photos/Cream_Ethnic-03.webp","images/Product_Photos/Cream_Ethnic-04.webp","images/Meta_Catalog_Images/Cream_Ethnic-01.jpg"],"DHOLKI_Bule":["images/Product_Photos/DHOLKI_Bule-01.webp","images/Product_Photos/DHOLKI_Bule-02.webp","images/Product_Photos/DHOLKI_Bule-03.webp","images/Product_Photos/DHOLKI_Bule-04.webp","images/Product_Photos/DHOLKI_Bule-05.webp","images/Meta_Catalog_Images/DHOLKI_Bule-01.jpg"],"DHOLKI_Green":["images/Product_Photos/DHOLKI_Green-01.webp","images/Product_Photos/DHOLKI_Green-02.webp","images/Product_Photos/DHOLKI_Green-03.webp","images/Product_Photos/DHOLKI_Green-04.webp","images/Product_Photos/DHOLKI_Green-05.webp","images/Product_Photos/DHOLKI_Green-06.webp","images/Meta_Catalog_Images/DHOLKI_Green-01.jpg"],"DHOLKI_Maroon":["images/Product_Photos/DHOLKI_Maroon-01.webp","images/Product_Photos/DHOLKI_Maroon-02.webp","images/Product_Photos/DHOLKI_Maroon-03.webp","images/Product_Photos/DHOLKI_Maroon-04.webp","images/Product_Photos/DHOLKI_Maroon-05.webp","images/Meta_Catalog_Images/DHOLKI_Maroon-01.jpg"],"DHOLKI_Pink":["images/Product_Photos/DHOLKI_Pink-01.webp","images/Product_Photos/DHOLKI_Pink-02.webp","images/Product_Photos/DHOLKI_Pink-03.webp","images/Product_Photos/DHOLKI_Pink-04.webp","images/Product_Photos/DHOLKI_Pink-05.webp","images/Meta_Catalog_Images/DHOLKI_Pink-01.jpg"],"Lavendar_Co_ord_Sets":["images/Product_Photos/Lavendar_Co_ord_Sets-01.webp","images/Product_Photos/Lavendar_Co_ord_Sets-02.webp","images/Product_Photos/Lavendar_Co_ord_Sets-03.webp","images/Product_Photos/Lavendar_Co_ord_Sets-04.webp","images/Product_Photos/Lavendar_Co_ord_Sets-05.webp","images/Meta_Catalog_Images/Lavendar_Co_ord_Sets-01.jpg","images/Meta_Catalog_Images/Lavendar_Co_ord_Sets-02.jpg","images/Meta_Catalog_Images/Lavendar_Co_ord_Sets-03.jpg","images/Meta_Catalog_Images/Lavendar_Co_ord_Sets-04.jpg","images/Meta_Catalog_Images/Lavendar_Co_ord_Sets-05.jpg"],"Maroon_Kurti_With_Sharara":["images/Product_Photos/Maroon_Kurti_With_Sharara-01.webp","images/Product_Photos/Maroon_Kurti_With_Sharara-02.webp","images/Product_Photos/Maroon_Kurti_With_Sharara-03.webp","images/Product_Photos/Maroon_Kurti_With_Sharara-04.webp","images/Product_Photos/Maroon_Kurti_With_Sharara-05.webp","images/Meta_Catalog_Images/Maroon_Kurti_With_Sharara-01.jpg"],"Mustard_Yellow":["images/Product_Photos/Mustard_Yellow-01.webp","images/Product_Photos/Mustard_Yellow-02.webp","images/Product_Photos/Mustard_Yellow-03.webp","images/Product_Photos/Mustard_Yellow-04.webp","images/Meta_Catalog_Images/Mustard_Yellow-01.jpg"],"NavyBlue_Gown":["images/Product_Photos/NavyBlue_Gown-01.webp","images/Product_Photos/NavyBlue_Gown-02.webp","images/Product_Photos/NavyBlue_Gown-03.webp","images/Product_Photos/NavyBlue_Gown-04.webp","images/Meta_Catalog_Images/NavyBlue_Gown-01.jpg"],"TOXIC_Bule":["images/Product_Photos/TOXIC_Bule-01.webp","images/Product_Photos/TOXIC_Bule-02.webp","images/Product_Photos/TOXIC_Bule-03.webp","images/Product_Photos/TOXIC_Bule-04.webp","images/Product_Photos/TOXIC_Bule-05.webp","images/Meta_Catalog_Images/TOXIC_Bule-01.jpg"],"TOXIC_Grey":["images/Product_Photos/TOXIC_Grey-01.webp","images/Product_Photos/TOXIC_Grey-02.webp","images/Product_Photos/TOXIC_Grey-03.webp","images/Product_Photos/TOXIC_Grey-04.webp","images/Meta_Catalog_Images/TOXIC_Grey-01.jpg"],"TOXIC_Mroon":["images/Product_Photos/TOXIC_Mroon-01.webp","images/Product_Photos/TOXIC_Mroon-02.webp","images/Product_Photos/TOXIC_Mroon-03.webp","images/Product_Photos/TOXIC_Mroon-04.webp","images/Meta_Catalog_Images/TOXIC_Mroon-01.jpg"],"Wine_Kurti_With_Sharara":["images/Product_Photos/Wine_Kurti_With_Sharara-01.webp","images/Product_Photos/Wine_Kurti_With_Sharara-02.webp","images/Product_Photos/Wine_Kurti_With_Sharara-03.webp","images/Product_Photos/Wine_Kurti_With_Sharara-04.webp","images/Product_Photos/Wine_Kurti_With_Sharara-05.webp","images/Meta_Catalog_Images/Wine_Kurti_With_Sharara-01.jpg","images/Meta_Catalog_Images/Wine_Kurti_With_Sharara-02.jpg","images/Meta_Catalog_Images/Wine_Kurti_With_Sharara-03.jpg","images/Meta_Catalog_Images/Wine_Kurti_With_Sharara-04.jpg","images/Meta_Catalog_Images/Wine_Kurti_With_Sharara-05.jpg"],"bansari_Green":["images/Product_Photos/bansari_Green-01.webp","images/Product_Photos/bansari_Green-02.webp","images/Product_Photos/bansari_Green-03.webp","images/Product_Photos/bansari_Green-04.webp","images/Meta_Catalog_Images/bansari_Green-01.jpg"],"bansari_White":["images/Product_Photos/bansari_White-01.webp","images/Product_Photos/bansari_White-02.webp","images/Product_Photos/bansari_White-03.webp","images/Product_Photos/bansari_White-04.webp","images/Meta_Catalog_Images/bansari_White-01.jpg"],"bansari_blue":["images/Product_Photos/bansari_blue-01.webp","images/Product_Photos/bansari_blue-02.webp","images/Product_Photos/bansari_blue-03.webp","images/Product_Photos/bansari_blue-04.webp","images/Product_Photos/bansari_blue-05.webp","images/Meta_Catalog_Images/bansari_blue-01.jpg"],"bansari_maroon":["images/Product_Photos/bansari_maroon-01.webp","images/Product_Photos/bansari_maroon-02.webp","images/Product_Photos/bansari_maroon-03.webp","images/Product_Photos/bansari_maroon-04.webp","images/Meta_Catalog_Images/bansari_maroon-01.jpg"],"bansari_pink":["images/Product_Photos/bansari_pink-01.webp","images/Product_Photos/bansari_pink-02.webp","images/Product_Photos/bansari_pink-03.webp","images/Product_Photos/bansari_pink-04.webp","images/Meta_Catalog_Images/bansari_pink-01.jpg"],"dhingli_black":["images/Product_Photos/dhingli_black-01.webp","images/Product_Photos/dhingli_black-02.webp","images/Product_Photos/dhingli_black-03.webp","images/Product_Photos/dhingli_black-04.webp","images/Product_Photos/dhingli_black-05.webp","images/Meta_Catalog_Images/dhingli_black-01.jpg"],"dhingli_green":["images/Product_Photos/dhingli_green-01.webp","images/Product_Photos/dhingli_green-02.webp","images/Product_Photos/dhingli_green-03.webp","images/Product_Photos/dhingli_green-04.webp","images/Product_Photos/dhingli_green-05.webp","images/Meta_Catalog_Images/dhingli_green-01.jpg"],"dhingli_maroon":["images/Product_Photos/dhingli_maroon-01.webp","images/Product_Photos/dhingli_maroon-02.webp","images/Product_Photos/dhingli_maroon-03.webp","images/Product_Photos/dhingli_maroon-04.webp","images/Product_Photos/dhingli_maroon-05.webp","images/Meta_Catalog_Images/dhingli_maroon-01.jpg"],"dhingli_orange":["images/Product_Photos/dhingli_orange-01.webp","images/Product_Photos/dhingli_orange-02.webp","images/Product_Photos/dhingli_orange-03.webp","images/Product_Photos/dhingli_orange-04.webp","images/Product_Photos/dhingli_orange-05.webp","images/Meta_Catalog_Images/dhingli_orange-01.jpg"],"farsi_grey":["images/Product_Photos/farsi_grey-01.webp","images/Product_Photos/farsi_grey-02.webp","images/Product_Photos/farsi_grey-03.webp","images/Product_Photos/farsi_grey-04.webp","images/Product_Photos/farsi_grey-05.webp","images/Product_Photos/farsi_grey-06.webp","images/Meta_Catalog_Images/farsi_grey-01.jpg"],"farsi_pink":["images/Product_Photos/farsi_pink-01.webp","images/Product_Photos/farsi_pink-02.webp","images/Product_Photos/farsi_pink-03.webp","images/Product_Photos/farsi_pink-04.webp","images/Product_Photos/farsi_pink-05.webp","images/Meta_Catalog_Images/farsi_pink-01.jpg"],"farsi_sky":["images/Product_Photos/farsi_sky-01.webp","images/Product_Photos/farsi_sky-02.webp","images/Product_Photos/farsi_sky-03.webp","images/Product_Photos/farsi_sky-04.webp","images/Product_Photos/farsi_sky-05.webp","images/Product_Photos/farsi_sky-06.webp","images/Product_Photos/farsi_sky-07.webp","images/Meta_Catalog_Images/farsi_sky-01.jpg"],"govardhan_Bule":["images/Product_Photos/govardhan_Bule-01.webp","images/Product_Photos/govardhan_Bule-02.webp","images/Product_Photos/govardhan_Bule-03.webp","images/Product_Photos/govardhan_Bule-04.webp","images/Product_Photos/govardhan_Bule-05.webp","images/Meta_Catalog_Images/govardhan_Bule-01.jpg"],"govardhan_Green":["images/Product_Photos/govardhan_Green-01.webp","images/Product_Photos/govardhan_Green-02.webp","images/Product_Photos/govardhan_Green-03.webp","images/Product_Photos/govardhan_Green-04.webp","images/Meta_Catalog_Images/govardhan_Green-01.jpg"],"govardhan_Maroon":["images/Product_Photos/govardhan_Maroon-01.webp","images/Product_Photos/govardhan_Maroon-02.webp","images/Product_Photos/govardhan_Maroon-03.webp","images/Product_Photos/govardhan_Maroon-04.webp","images/Meta_Catalog_Images/govardhan_Maroon-01.jpg"],"govardhan_Pink":["images/Product_Photos/govardhan_Pink-01.webp","images/Product_Photos/govardhan_Pink-02.webp","images/Product_Photos/govardhan_Pink-03.webp","images/Meta_Catalog_Images/govardhan_Pink-01.jpg"],"govardhan_white":["images/Product_Photos/govardhan_white-01.webp","images/Product_Photos/govardhan_white-02.webp","images/Product_Photos/govardhan_white-03.webp","images/Product_Photos/govardhan_white-04.webp","images/Product_Photos/govardhan_white-05.webp","images/Meta_Catalog_Images/govardhan_white-01.jpg"],"hathi":["images/Product_Photos/hathi-01.webp","images/Product_Photos/hathi-02.webp","images/Product_Photos/hathi-03.webp","images/Product_Photos/hathi-04.webp","images/Product_Photos/hathi-05.webp","images/Meta_Catalog_Images/hathi-01.jpg"],"khiskoli_Bule":["images/Product_Photos/khiskoli_Bule-01.webp","images/Product_Photos/khiskoli_Bule-02.webp","images/Product_Photos/khiskoli_Bule-03.webp","images/Product_Photos/khiskoli_Bule-04.webp","images/Meta_Catalog_Images/khiskoli_Bule-01.jpg"],"khiskoli_Maroon":["images/Product_Photos/khiskoli_Maroon-01.webp","images/Product_Photos/khiskoli_Maroon-02.webp","images/Product_Photos/khiskoli_Maroon-03.webp","images/Meta_Catalog_Images/khiskoli_Maroon-01.jpg"],"khiskoli_Pink":["images/Product_Photos/khiskoli_Pink-01.webp","images/Product_Photos/khiskoli_Pink-02.webp","images/Product_Photos/khiskoli_Pink-03.webp","images/Product_Photos/khiskoli_Pink-04.webp","images/Meta_Catalog_Images/khiskoli_Pink-01.jpg"],"khiskoli_Yellow":["images/Product_Photos/khiskoli_Yellow-01.webp","images/Product_Photos/khiskoli_Yellow-02.webp","images/Product_Photos/khiskoli_Yellow-03.webp","images/Product_Photos/khiskoli_Yellow-04.webp","images/Meta_Catalog_Images/khiskoli_Yellow-01.jpg"],"khiskoli_white":["images/Product_Photos/khiskoli_white-01.webp","images/Product_Photos/khiskoli_white-02.webp","images/Product_Photos/khiskoli_white-03.webp","images/Product_Photos/khiskoli_white-04.webp","images/Meta_Catalog_Images/khiskoli_white-01.jpg"],"matuki_Bule":["images/Product_Photos/matuki_Bule-01.webp","images/Product_Photos/matuki_Bule-02.webp","images/Product_Photos/matuki_Bule-03.webp","images/Product_Photos/matuki_Bule-04.webp","images/Meta_Catalog_Images/matuki_Bule-01.jpg"],"matuki_Green":["images/Product_Photos/matuki_Green-01.webp","images/Product_Photos/matuki_Green-02.webp","images/Product_Photos/matuki_Green-03.webp","images/Product_Photos/matuki_Green-04.webp","images/Meta_Catalog_Images/matuki_Green-01.jpg"],"matuki_Mroon":["images/Product_Photos/matuki_Mroon-01.webp","images/Product_Photos/matuki_Mroon-02.webp","images/Product_Photos/matuki_Mroon-03.webp","images/Product_Photos/matuki_Mroon-04.webp","images/Product_Photos/matuki_Mroon-05.webp","images/Meta_Catalog_Images/matuki_Mroon-01.jpg"],"matuki_Pink":["images/Product_Photos/matuki_Pink-01.webp","images/Product_Photos/matuki_Pink-02.webp","images/Product_Photos/matuki_Pink-03.webp","images/Product_Photos/matuki_Pink-04.webp","images/Meta_Catalog_Images/matuki_Pink-01.jpg"],"mausam_bul":["images/Product_Photos/mausam_bul-01.webp","images/Product_Photos/mausam_bul-02.webp","images/Product_Photos/mausam_bul-03.webp","images/Product_Photos/mausam_bul-04.webp","images/Product_Photos/mausam_bul-05.webp","images/Product_Photos/mausam_bul-06.webp","images/Meta_Catalog_Images/mausam_bul-01.jpg"],"mausam_maroon":["images/Product_Photos/mausam_maroon-01.webp","images/Product_Photos/mausam_maroon-02.webp","images/Product_Photos/mausam_maroon-03.webp","images/Product_Photos/mausam_maroon-04.webp","images/Product_Photos/mausam_maroon-05.webp","images/Product_Photos/mausam_maroon-06.webp","images/Meta_Catalog_Images/mausam_maroon-01.jpg"],"mausam_white":["images/Product_Photos/mausam_white-01.webp","images/Product_Photos/mausam_white-02.webp","images/Product_Photos/mausam_white-03.webp","images/Product_Photos/mausam_white-04.webp","images/Product_Photos/mausam_white-05.webp","images/Product_Photos/mausam_white-06.webp","images/Meta_Catalog_Images/mausam_white-01.jpg"],"moon work_Black":["images/Product_Photos/moon work_Black-01.webp","images/Product_Photos/moon work_Black-02.webp","images/Product_Photos/moon work_Black-03.webp","images/Product_Photos/moon work_Black-04.webp","images/Meta_Catalog_Images/moon work_Black-01.jpg"],"moon work_Bule":["images/Product_Photos/moon work_Bule-01.webp","images/Product_Photos/moon work_Bule-02.webp","images/Product_Photos/moon work_Bule-03.webp","images/Product_Photos/moon work_Bule-04.webp","images/Product_Photos/moon work_Bule-05.webp","images/Meta_Catalog_Images/moon work_Bule-01.jpg"],"moon work_Green":["images/Product_Photos/moon work_Green-01.webp","images/Product_Photos/moon work_Green-02.webp","images/Product_Photos/moon work_Green-03.webp","images/Product_Photos/moon work_Green-04.webp","images/Product_Photos/moon work_Green-05.webp","images/Meta_Catalog_Images/moon work_Green-01.jpg"],"moon work_Mroon":["images/Product_Photos/moon work_Mroon-01.webp","images/Product_Photos/moon work_Mroon-02.webp","images/Product_Photos/moon work_Mroon-03.webp","images/Product_Photos/moon work_Mroon-04.webp","images/Product_Photos/moon work_Mroon-05.webp","images/Meta_Catalog_Images/moon work_Mroon-01.jpg"],"rangila_Yellow":["images/Product_Photos/rangila_Yellow-01.webp","images/Product_Photos/rangila_Yellow-02.webp","images/Product_Photos/rangila_Yellow-03.webp","images/Product_Photos/rangila_Yellow-04.webp","images/Product_Photos/rangila_Yellow-05.webp","images/Meta_Catalog_Images/rangila_Yellow-01.jpg"],"rangila_brown":["images/Product_Photos/rangila_brown-01.webp","images/Product_Photos/rangila_brown-02.webp","images/Product_Photos/rangila_brown-03.webp","images/Product_Photos/rangila_brown-04.webp","images/Meta_Catalog_Images/rangila_brown-01.jpg"],"rangila_bul":["images/Product_Photos/rangila_bul-01.webp","images/Product_Photos/rangila_bul-02.webp","images/Product_Photos/rangila_bul-03.webp","images/Product_Photos/rangila_bul-04.webp","images/Meta_Catalog_Images/rangila_bul-01.jpg"],"rangila_pink":["images/Product_Photos/rangila_pink-01.webp","images/Product_Photos/rangila_pink-02.webp","images/Product_Photos/rangila_pink-03.webp","images/Product_Photos/rangila_pink-04.webp","images/Meta_Catalog_Images/rangila_pink-01.jpg"],"rangila_red":["images/Product_Photos/rangila_red-01.webp","images/Product_Photos/rangila_red-02.webp","images/Product_Photos/rangila_red-03.webp","images/Product_Photos/rangila_red-04.webp","images/Meta_Catalog_Images/rangila_red-01.jpg"],"short khadi_black":["images/Product_Photos/short khadi_black-01.webp","images/Product_Photos/short khadi_black-02.webp","images/Product_Photos/short khadi_black-03.webp","images/Product_Photos/short khadi_black-04.webp","images/Meta_Catalog_Images/short khadi_black-01.jpg"],"short khadi_green":["images/Product_Photos/short khadi_green-01.webp","images/Product_Photos/short khadi_green-02.webp","images/Product_Photos/short khadi_green-03.webp","images/Product_Photos/short khadi_green-04.webp","images/Meta_Catalog_Images/short khadi_green-01.jpg"],"short khadi_maroon":["images/Product_Photos/short khadi_maroon-01.webp","images/Product_Photos/short khadi_maroon-02.webp","images/Product_Photos/short khadi_maroon-03.webp","images/Product_Photos/short khadi_maroon-04.webp","images/Product_Photos/short khadi_maroon-05.webp","images/Meta_Catalog_Images/short khadi_maroon-01.jpg"],"short khadi_orange":["images/Product_Photos/short khadi_orange-01.webp","images/Product_Photos/short khadi_orange-02.webp","images/Product_Photos/short khadi_orange-03.webp","images/Product_Photos/short khadi_orange-04.webp","images/Meta_Catalog_Images/short khadi_orange-01.jpg"],"sunflower_cordset_Lavendar":["images/Product_Photos/sunflower_cordset_Lavendar-01.webp","images/Product_Photos/sunflower_cordset_Lavendar-02.webp","images/Product_Photos/sunflower_cordset_Lavendar-03.webp","images/Product_Photos/sunflower_cordset_Lavendar-04.webp","images/Meta_Catalog_Images/sunflower_cordset_Lavendar-01.jpg"],"sunflower_cordset_black":["images/Product_Photos/sunflower_cordset_black-01.webp","images/Product_Photos/sunflower_cordset_black-02.webp","images/Product_Photos/sunflower_cordset_black-03.webp","images/Product_Photos/sunflower_cordset_black-04.webp","images/Meta_Catalog_Images/sunflower_cordset_black-01.jpg"],"sunflower_cordset_bul":["images/Product_Photos/sunflower_cordset_bul-01.webp","images/Product_Photos/sunflower_cordset_bul-02.webp","images/Product_Photos/sunflower_cordset_bul-03.webp","images/Product_Photos/sunflower_cordset_bul-04.webp","images/Meta_Catalog_Images/sunflower_cordset_bul-01.jpg"],"sunflower_cordset_white":["images/Product_Photos/sunflower_cordset_white-01.webp","images/Product_Photos/sunflower_cordset_white-02.webp","images/Product_Photos/sunflower_cordset_white-03.webp","images/Product_Photos/sunflower_cordset_white-04.webp","images/Meta_Catalog_Images/sunflower_cordset_white-01.jpg"],"sunflower_cordset_yellow":["images/Product_Photos/sunflower_cordset_yellow-01.webp","images/Product_Photos/sunflower_cordset_yellow-02.webp","images/Product_Photos/sunflower_cordset_yellow-03.webp","images/Product_Photos/sunflower_cordset_yellow-04.webp","images/Meta_Catalog_Images/sunflower_cordset_yellow-01.jpg"]};
+
+function trackingImageCandidates(item) {
+  const sku = String(item && item.sku || "").trim();
+  const product = resolveTrackingProduct(sku);
+  // products-data.js stores gallery entries in `images: [{url, fallback}]`.
+  const catalogueImages = product && Array.isArray(product.images)
+    ? product.images.flatMap(image => [image && image.url, image && image.fallback]).filter(Boolean)
+    : [];
+  const baseSku = String(product && product.baseSku || sku.replace(/_(?:XS|S|M|L|XL|XXL|2XL|3XL|4XL|5XL)$/i, "")).trim();
+  const archiveImages = KAILU_TRACKING_LOCAL_IMAGE_INDEX[baseSku] || [];
+  return Array.from(new Set([...catalogueImages, ...archiveImages]));
+}
+
+function trackingProgressHtml(status) {
+  const key = normalizeTrackingStatus(status);
+  if (!key) return '<div class="tracking-no-status">સ્ટેટસ અપડેટ ઉપલબ્ધ નથી</div>';
+  if (key === "cancelled") return '<div class="tracking-cancelled-note">આ ઓર્ડર રદ કરવામાં આવ્યો છે.</div>';
+  const currentIndex = KAILU_TRACKING_STATUS_STEPS.findIndex(step => normalizeTrackingStatus(step) === key);
+  if (currentIndex < 0) {
+    return `<div class="tracking-no-status">હાલનું સ્ટેટસ: ${escapeHtml(status)}</div>`;
+  }
+  return `<div class="tracking-progress" aria-label="Order progress">${KAILU_TRACKING_STATUS_STEPS.map((step, index) => {
+    const stateClass = index < currentIndex ? "is-done" : index === currentIndex ? "is-current" : "";
+    return `<div class="tracking-progress-step ${stateClass}" aria-current="${index === currentIndex ? "step" : "false"}"><span class="tracking-progress-dot"></span><span>${escapeHtml(step)}</span></div>`;
+  }).join("")}</div>`;
+}
+
+function renderKailuTrackingOrder(order) {
+  const status = String(order.orderStatus || "").trim();
+  const statusClass = trackingStatusClass(status);
+  const items = Array.isArray(order.items) ? order.items : [];
+  const editable = canCustomerEditTrackingOrder(order);
+  const address = [order.houseBuilding, order.landmark, order.roadArea, order.pincode, order.city, order.state]
+    .map(value => String(value || "").trim()).filter(Boolean);
+  const itemHtml = items.map((item, index) => {
+    const product = resolveTrackingProduct(item.sku);
+    const displayName = item.productName && item.productName !== "Product" && item.productName !== item.sku ? item.productName : (product?.name || item.productName || "Product");
+    const displayColor = item.color || product?.color || "-";
+    const candidates = trackingImageCandidates(item);
+    const firstImage = candidates[0] || PHOTO_FALLBACK;
+    const photoSources = escapeHtml(JSON.stringify(candidates));
+    const unitPrice = Number(item.unitPrice) || 0;
+    const lineTotal = Number(item.lineTotal) || (unitPrice * (Number(item.quantity) || 0));
+    return `<div class="tracking-item-row">
+      <img class="tracking-item-photo" src="${escapeHtml(firstImage)}" data-image-candidates="${photoSources}" data-image-index="0" alt="${escapeHtml(displayName + " photo")}" loading="lazy">
+      <div class="tracking-item-info"><h4>${escapeHtml(displayName)}</h4>
+        <div class="tracking-item-meta"><span>SKU: <strong>${escapeHtml(item.sku || "-")}</strong></span><span>Color: <strong>${escapeHtml(displayColor)}</strong></span><span>Size: <strong>${escapeHtml(item.size || "-")}</strong></span><span>Qty: <strong>${Number(item.quantity) || 0}</strong></span></div>
+      </div>
+      <div class="tracking-item-price">${lineTotal > 0 ? money(lineTotal) : "—"}<small>${unitPrice > 0 ? `${money(unitPrice)} / pc` : "Unit price unavailable"}</small></div>
+    </div>`;
+  }).join("") || '<div class="tracking-no-status">Product details ઉપલબ્ધ નથી.</div>';
+  const amount = money(Number(order.total) || 0);
+  const awb = String(order.awbId || "").trim();
+  const isCancelled = normalizeTrackingStatus(status) === "cancelled";
+  const controlsReason = awb ? "AWB ID ઉપલબ્ધ છે; હવે ફેરફાર શક્ય નથી." : "આ સ્ટેટસમાં Edit/Cancel ઉપલબ્ધ નથી.";
+  return `<article class="tracking-order-card" data-order-id="${escapeHtml(order.orderId)}">
+    <div class="tracking-order-head"><div><p class="tracking-order-id">ORDER ID</p><strong>${escapeHtml(order.orderId)}</strong><span class="tracking-order-date">${escapeHtml(order.orderDate || "Date unavailable")}</span></div>
+      <span class="tracking-status-badge status-${statusClass}">${escapeHtml(status || "સ્ટેટસ અપડેટ ઉપલબ્ધ નથી")}</span>
+    </div>
+    ${trackingProgressHtml(status)}
+    <div class="tracking-item-list">${itemHtml}</div>
+    <div class="tracking-order-details">
+      <div class="tracking-detail-block"><span class="tracking-detail-label">DELIVERY ADDRESS</span><div class="tracking-address">${address.map(escapeHtml).join("<br>") || "સરનામું ઉપલબ્ધ નથી"}</div>${awb ? `<div class="tracking-awb"><strong>AWB ID:</strong> ${escapeHtml(awb)}</div>` : ""}</div>
+      <div class="tracking-detail-block"><span class="tracking-detail-label">PAYMENT & TOTAL</span><div class="tracking-payment">${escapeHtml(order.paymentMethod || "Payment method unavailable")}<strong>${amount}</strong></div></div>
+    </div>
+    ${isCancelled && order.cancellationDateTime ? `<div class="tracking-cancelled-note">Cancellation Date: ${escapeHtml(order.cancellationDateTime)}</div>` : ""}
+    <div class="tracking-order-actions"><button type="button" class="tracking-order-action" data-tracking-edit="${escapeHtml(order.orderId)}" ${editable ? "" : `disabled title="${escapeHtml(controlsReason)}"`}>Edit Order</button><button type="button" class="tracking-order-action cancel" data-tracking-cancel="${escapeHtml(order.orderId)}" ${editable ? "" : `disabled title="${escapeHtml(controlsReason)}"`}>Cancel Order</button></div>
+  </article>`;
+}
+
+function setTrackingImageFallbacks(container = kailuTrackingOrdersList) {
+  if (!container) return;
+  container.querySelectorAll(".tracking-item-photo").forEach(image => {
+    image.onerror = () => {
+      let candidates = [];
+      try { candidates = JSON.parse(image.dataset.imageCandidates || "[]"); } catch (_) {}
+      const next = Number(image.dataset.imageIndex || 0) + 1;
+      if (next < candidates.length) {
+        image.dataset.imageIndex = String(next);
+        image.src = candidates[next];
+      } else {
+        image.onerror = null;
+        image.src = PHOTO_FALLBACK;
+      }
+    };
+  });
+}
+
+function renderKailuTrackingOrders() {
+  if (!kailuTrackingOrdersList) return;
+  kailuTrackingOrdersList.innerHTML = kailuTrackingOrders.length
+    ? kailuTrackingOrders.map(renderKailuTrackingOrder).join("")
+    : '<div class="tracking-empty-state">તમારા નામ અને મોબાઇલ નંબર સાથે કોઈ ઓર્ડર મળ્યો નથી.</div>';
+  setTrackingImageFallbacks();
+  const summary = $("#trackingCustomerSummary");
+  if (summary && kailuTrackingIdentity) summary.textContent = `${kailuTrackingIdentity.customerName} · ${kailuTrackingOrders.length} Order${kailuTrackingOrders.length === 1 ? "" : "s"}`;
+}
+
+async function loadKailuCustomerOrders() {
+  if (!kailuTrackingIdentity) return;
+  const response = await callKailuTrackingApi("getOrders", kailuTrackingIdentity);
+  if (!response.ok || !Array.isArray(response.orders)) throw new Error(response.message || "ઓર્ડર મેળવી શકાયા નથી.");
+  kailuTrackingOrders = response.orders;
+  const verificationPanel = $("#trackingVerificationPanel");
+  const ordersPanel = $("#trackingOrdersPanel");
+  if (verificationPanel) verificationPanel.hidden = true;
+  if (ordersPanel) ordersPanel.hidden = false;
+  renderKailuTrackingOrders();
+}
+
+if (kailuTrackingVerifyForm) {
+  kailuTrackingVerifyForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const nameField = $("#trackingCustomerName");
+    const mobileField = $("#trackingMobileNumber");
+    const message = $("#trackingVerifyMessage");
+    const button = $("#trackingVerifyButton");
+    const customerName = String(nameField?.value || "").normalize("NFKC").trim().replace(/\s+/g, " ");
+    const mobileNumber = String(mobileField?.value || "").trim();
+    if (!customerName || !/^[6-9]\d{9}$/.test(mobileNumber)) {
+      if (message) message.textContent = "કૃપા કરીને પૂરું નામ અને 6, 7, 8 અથવા 9 થી શરૂ થતો માન્ય 10 અંકનો મોબાઇલ નંબર દાખલ કરો.";
+      return;
+    }
+    if (message) { message.textContent = "ઓર્ડર ચકાસી રહ્યા છીએ…"; message.classList.remove("is-success"); }
+    if (button) { button.disabled = true; button.textContent = "Checking…"; }
+    try {
+      kailuTrackingIdentity = { customerName, mobileNumber };
+      await loadKailuCustomerOrders();
+      if (message) { message.textContent = ""; message.classList.add("is-success"); }
+    } catch (error) {
+      kailuTrackingIdentity = null;
+      if (message) message.textContent = error.message || "તમારી વિગતો મેચ થતી નથી. કૃપા કરીને નામ અને મોબાઇલ નંબર ફરીથી તપાસો.";
+    } finally {
+      if (button) { button.disabled = false; button.innerHTML = 'મારા ઓર્ડર જુઓ <span>→</span>'; }
+    }
+  });
+}
+
+const trackingMobileInput = $("#trackingMobileNumber");
+if (trackingMobileInput) trackingMobileInput.addEventListener("input", () => {
+  trackingMobileInput.value = trackingMobileInput.value.replace(/\D/g, "").slice(0, 10);
+});
+
+function openKailuTrackingEdit(orderId, options = {}) {
+  const order = kailuTrackingOrders.find(item => String(item.orderId) === String(orderId));
+  if (!order || !canCustomerEditTrackingOrder(order) || !kailuTrackingEditModal) return;
+  kailuTrackingEditingOrderId = String(orderId);
+  $("#trackingEditName").value = order.customerName || kailuTrackingIdentity?.customerName || "";
+  $("#trackingEditMobile").value = order.mobileNumber || kailuTrackingIdentity?.mobileNumber || "";
+  $("#trackingEditHouse").value = order.houseBuilding || "";
+  $("#trackingEditLandmark").value = order.landmark || "";
+  $("#trackingEditRoad").value = order.roadArea || "";
+  $("#trackingEditPincode").value = order.pincode || "";
+  const existingPinRecord = PINCODE_DATA[String(order.pincode || "")];
+  $("#trackingEditCity").value = existingPinRecord?.district || order.city || "";
+  $("#trackingEditState").value = existingPinRecord?.state || order.state || "";
+  const itemsContainer = $("#trackingEditItems");
+  const items = Array.isArray(order.items) ? order.items : [];
+  itemsContainer.innerHTML = items.map((item, index) => {
+    const product = resolveTrackingProduct(item.sku);
+    const variants = product?.variants || [];
+    const currentSize = String(item.size || "").toUpperCase();
+    const hasCurrentSize = variants.some(variant => String(variant.size).toUpperCase() === currentSize);
+    const optionsHtml = variants.map(variant => {
+      const isCurrent = String(variant.size).toUpperCase() === currentSize;
+      const isUnavailable = Number(variant.inventory) <= 0 && !isCurrent;
+      return `<option value="${escapeHtml(variant.size)}" ${isCurrent ? "selected" : ""} ${isUnavailable ? "disabled" : ""}>${escapeHtml(variant.size)}${isUnavailable ? " · Out of Stock" : ""}</option>`;
+    }).join("") + (!hasCurrentSize && currentSize ? `<option value="${escapeHtml(currentSize)}" selected>Current ${escapeHtml(currentSize)} (legacy)</option>` : "");
+    const displayProductName = item.productName && item.productName !== "Product" && item.productName !== item.sku ? item.productName : (product?.name || item.productName || "Product");
+    return `<div class="tracking-edit-item" data-edit-item-index="${index}"><div><strong>${escapeHtml(displayProductName)}</strong><small>${escapeHtml(item.sku || "")} · ${Number(item.unitPrice) > 0 ? `${money(Number(item.unitPrice))} each` : "price on saved order"}</small></div><label>Size<select data-edit-size="${index}" ${variants.length ? "" : "disabled"}>${optionsHtml || '<option value="">Unavailable</option>'}</select></label><label>Qty<input data-edit-quantity="${index}" type="number" inputmode="numeric" min="1" step="1" value="${Math.max(1, Number(item.quantity) || 1)}" required></label><input type="hidden" data-edit-sku="${index}" value="${escapeHtml(item.sku || "")}"></div>`;
+  }).join("");
+  const message = $("#trackingEditMessage");
+  if (message) message.textContent = "";
+  const pinHelp = $("#trackingEditPinHelp");
+  const pinRecord = PINCODE_DATA[String(order.pincode || "")];
+  if (pinHelp) pinHelp.textContent = pinRecord ? `${pinRecord.district}, ${pinRecord.state} · COD ${pinRecord.cod ? "Available" : "Unavailable"}` : "PIN code બદલાય તો તેની serviceability ફરી તપાસવામાં આવશે.";
+  kailuTrackingEditModal.hidden = false;
+  if (options.fromHistory !== true) pushKailuUiHistory("tracking-edit", { kailuTrackingOrderId: String(orderId) });
+  window.setTimeout(() => $("#trackingEditName")?.focus({ preventScroll: true }), 40);
+}
+
+function closeKailuTrackingEdit(options = {}) {
+  if (!kailuTrackingEditModal || kailuTrackingEditModal.hidden) return;
+  if (!options.fromPopstate && !options.skipHistory) {
+    const state = getKailuHistoryState();
+    if (state.kailuApp === true && state.kailuUI === "tracking-edit") { history.back(); return; }
+  }
+  kailuTrackingEditModal.hidden = true;
+  kailuTrackingEditingOrderId = "";
+}
+
+function openKailuTrackingCancel(orderId, options = {}) {
+  const order = kailuTrackingOrders.find(item => String(item.orderId) === String(orderId));
+  if (!order || !canCustomerEditTrackingOrder(order) || !kailuTrackingCancelModal) return;
+  kailuTrackingCancelOrderId = String(orderId);
+  const message = $("#trackingCancelMessage");
+  if (message) message.textContent = "";
+  kailuTrackingCancelModal.hidden = false;
+  if (options.fromHistory !== true) pushKailuUiHistory("tracking-cancel", { kailuTrackingOrderId: String(orderId) });
+}
+
+function closeKailuTrackingCancel(options = {}) {
+  if (!kailuTrackingCancelModal || kailuTrackingCancelModal.hidden) return;
+  if (!options.fromPopstate && !options.skipHistory) {
+    const state = getKailuHistoryState();
+    if (state.kailuApp === true && state.kailuUI === "tracking-cancel") { history.back(); return; }
+  }
+  kailuTrackingCancelModal.hidden = true;
+  kailuTrackingCancelOrderId = "";
+}
+
+function openKailuTrackingSuccessModal(title, message, options = {}) {
+  if (!kailuTrackingSuccessModal) return;
+  kailuTrackingSuccessTitle = String(title || "Successfully Updated");
+  kailuTrackingSuccessMessage = String(message || "તમારી વિગતો સફળતાપૂર્વક અપડેટ થઈ ગઈ છે.");
+  $("#trackingSuccessTitle").textContent = kailuTrackingSuccessTitle;
+  $("#trackingSuccessMessage").textContent = kailuTrackingSuccessMessage;
+  kailuTrackingSuccessModal.hidden = false;
+  if (options.fromHistory !== true) pushKailuUiHistory("tracking-success");
+  window.setTimeout(() => $("#closeTrackingSuccess")?.focus({ preventScroll: true }), 30);
+}
+
+function closeKailuTrackingSuccess(options = {}) {
+  if (!kailuTrackingSuccessModal || kailuTrackingSuccessModal.hidden) return;
+  if (!options.fromPopstate && !options.skipHistory) {
+    const state = getKailuHistoryState();
+    if (state.kailuApp === true && state.kailuUI === "tracking-success") { history.back(); return; }
+  }
+  kailuTrackingSuccessModal.hidden = true;
+}
+
+if (kailuTrackingOrdersList) {
+  kailuTrackingOrdersList.addEventListener("click", event => {
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const editButton = target?.closest("[data-tracking-edit]");
+    const cancelButton = target?.closest("[data-tracking-cancel]");
+    if (editButton && !editButton.disabled) openKailuTrackingEdit(editButton.dataset.trackingEdit);
+    if (cancelButton && !cancelButton.disabled) openKailuTrackingCancel(cancelButton.dataset.trackingCancel);
+  });
+}
+
+if (kailuTrackingEditForm) {
+  kailuTrackingEditForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!kailuTrackingIdentity || !kailuTrackingEditingOrderId) return;
+    const button = $("#trackingEditSave");
+    const message = $("#trackingEditMessage");
+    const customerName = String($("#trackingEditName").value || "").normalize("NFKC").trim().replace(/\s+/g, " ");
+    const mobileNumber = String($("#trackingEditMobile").value || "").trim();
+    const houseBuilding = String($("#trackingEditHouse").value || "").trim();
+    const landmark = String($("#trackingEditLandmark").value || "").trim();
+    const roadArea = String($("#trackingEditRoad").value || "").trim();
+    const pincode = String($("#trackingEditPincode").value || "").trim();
+    if (!customerName || !/^[6-9]\d{9}$/.test(mobileNumber)) {
+      if (message) message.textContent = "કૃપા કરીને માન્ય નામ અને 10 અંકનો મોબાઇલ નંબર દાખલ કરો.";
+      return;
+    }
+    if (!houseBuilding || !roadArea || !/^\d{6}$/.test(pincode)) {
+      if (message) message.textContent = "કૃપા કરીને House/Building, Road/Area અને 6 અંકનો Pincode ભરો.";
+      return;
+    }
+    const pinValidation = validatePincode({
+      pincodeField: $("#trackingEditPincode"),
+      cityField: $("#trackingEditCity"),
+      stateField: $("#trackingEditState"),
+      feedbackElement: $("#trackingEditPinHelp"),
+      showIncomplete: true
+    });
+    if (!pinValidation.valid) {
+      if (message) message.textContent = pinValidation.message || "આ Pincode હાલની COD Serviceability યાદીમાં ઉપલબ્ધ નથી.";
+      return;
+    }
+    const items = [...$("#trackingEditItems").querySelectorAll(".tracking-edit-item")].map(row => ({
+      sku: row.querySelector("[data-edit-sku]")?.value || "",
+      size: row.querySelector("[data-edit-size]")?.value || "",
+      quantity: Number(row.querySelector("[data-edit-quantity]")?.value || 0)
+    }));
+    if (!items.length || items.some(item => !item.size || !Number.isSafeInteger(item.quantity) || item.quantity < 1)) {
+      if (message) message.textContent = "દરેક પ્રોડક્ટ માટે માન્ય Size અને ઓછામાં ઓછી 1 Quantity પસંદ કરો.";
+      return;
+    }
+    if (button) { button.disabled = true; button.textContent = "Saving…"; }
+    if (message) message.textContent = "તમારી વિગતો અપડેટ થઈ રહી છે…";
+    try {
+      const response = await callKailuTrackingApi("editOrder", {
+        ...kailuTrackingIdentity,
+        orderId: kailuTrackingEditingOrderId,
+        changes: { customerName, mobileNumber, houseBuilding, landmark, roadArea, pincode, items }
+      });
+      if (!response.ok) throw new Error(response.message || "Order update failed.");
+      kailuTrackingIdentity = { customerName: response.customerName || customerName, mobileNumber: response.mobileNumber || mobileNumber };
+      closeKailuTrackingEdit({ skipHistory: true });
+      const state = getKailuHistoryState();
+      if (state.kailuApp === true && state.kailuUI === "tracking-edit") replaceKailuUiHistory("tracking", { kailuTrackingOrderId: "" });
+      let refreshMessage = "";
+      try { await loadKailuCustomerOrders(); }
+      catch (_) { refreshMessage = " Tracking ફરીથી ખોલીને નવી વિગતો જુઓ."; }
+      openKailuTrackingSuccessModal("ઓર્ડર સફળતાપૂર્વક અપડેટ થયો", (response.message || "તમારા ઓર્ડરની વિગતો સફળતાપૂર્વક અપડેટ થઈ ગઈ છે.") + refreshMessage);
+    } catch (error) {
+      if (message) message.textContent = error.message || "ઓર્ડર અપડેટ થઈ શક્યો નથી.";
+    } finally {
+      if (button) { button.disabled = false; button.textContent = "Save Changes"; }
+    }
+  });
+}
+
+const trackingEditPincode = $("#trackingEditPincode");
+if (trackingEditPincode) {
+  trackingEditPincode.addEventListener("input", () => {
+    trackingEditPincode.value = trackingEditPincode.value.replace(/\D/g, "").slice(0, 6);
+    validatePincode({
+      pincodeField: trackingEditPincode,
+      cityField: $("#trackingEditCity"),
+      stateField: $("#trackingEditState"),
+      feedbackElement: $("#trackingEditPinHelp")
+    });
+  });
+}
+
+const trackingEditMobile = $("#trackingEditMobile");
+if (trackingEditMobile) trackingEditMobile.addEventListener("input", () => {
+  trackingEditMobile.value = trackingEditMobile.value.replace(/\D/g, "").slice(0, 10);
+});
+
+const trackingConfirmCancelButton = $("#confirmTrackingCancel");
+if (trackingConfirmCancelButton) {
+  trackingConfirmCancelButton.addEventListener("click", async () => {
+    if (!kailuTrackingIdentity || !kailuTrackingCancelOrderId) return;
+    const message = $("#trackingCancelMessage");
+    trackingConfirmCancelButton.disabled = true;
+    trackingConfirmCancelButton.textContent = "Cancelling…";
+    if (message) message.textContent = "તમારો ઓર્ડર રદ થઈ રહ્યો છે…";
+    try {
+      const response = await callKailuTrackingApi("cancelOrder", { ...kailuTrackingIdentity, orderId: kailuTrackingCancelOrderId });
+      if (!response.ok) throw new Error(response.message || "Order cancellation failed.");
+      closeKailuTrackingCancel({ skipHistory: true });
+      const state = getKailuHistoryState();
+      if (state.kailuApp === true && state.kailuUI === "tracking-cancel") replaceKailuUiHistory("tracking", { kailuTrackingOrderId: "" });
+      let refreshMessage = "";
+      try { await loadKailuCustomerOrders(); }
+      catch (_) { refreshMessage = " Tracking ફરીથી ખોલીને નવું Status જુઓ."; }
+      openKailuTrackingSuccessModal("ઓર્ડર રદ કરવામાં આવ્યો", (response.message || "તમારો ઓર્ડર સફળતાપૂર્વક Cancel થયો છે.") + refreshMessage);
+    } catch (error) {
+      if (message) message.textContent = error.message || "ઓર્ડર Cancel થઈ શક્યો નથી.";
+    } finally {
+      trackingConfirmCancelButton.disabled = false;
+      trackingConfirmCancelButton.textContent = "હા, ઓર્ડર રદ કરો";
+    }
+  });
+}
+
+$("#myOrdersShortcut")?.addEventListener("click", () => openKailuOrderTracking());
+$("#closeOrderTracking")?.addEventListener("click", () => closeKailuOrderTracking());
+document.querySelectorAll("[data-close-order-tracking]").forEach(button => button.addEventListener("click", () => closeKailuOrderTracking()));
+$("#trackingChangeCustomer")?.addEventListener("click", () => {
+  kailuTrackingIdentity = null;
+  kailuTrackingOrders = [];
+  if (kailuTrackingOrdersList) kailuTrackingOrdersList.replaceChildren();
+  $("#trackingOrdersPanel").hidden = true;
+  $("#trackingVerificationPanel").hidden = false;
+  if (kailuTrackingVerifyForm) kailuTrackingVerifyForm.reset();
+  $("#trackingVerifyMessage").textContent = "";
+  $("#trackingCustomerName")?.focus({ preventScroll: true });
+});
+document.querySelectorAll("[data-close-tracking-edit]").forEach(button => button.addEventListener("click", () => closeKailuTrackingEdit()));
+document.querySelectorAll("[data-close-tracking-cancel]").forEach(button => button.addEventListener("click", () => closeKailuTrackingCancel()));
+document.querySelectorAll("[data-close-tracking-success]").forEach(button => button.addEventListener("click", () => closeKailuTrackingSuccess()));
+$("#closeTrackingSuccess")?.addEventListener("click", () => closeKailuTrackingSuccess());
+
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  if (kailuTrackingSuccessModal && !kailuTrackingSuccessModal.hidden) closeKailuTrackingSuccess();
+  else if (kailuTrackingCancelModal && !kailuTrackingCancelModal.hidden) closeKailuTrackingCancel();
+  else if (kailuTrackingEditModal && !kailuTrackingEditModal.hidden) closeKailuTrackingEdit();
+  else if (kailuTrackingModal && !kailuTrackingModal.hidden) closeKailuOrderTracking();
+});
+
 function handleKailuPopstate() {
   const previousState = kailuLastHistoryState || {};
   const nextState = getKailuHistoryState();
   kailuLastHistoryState = nextState;
 
   hideKailuExitConfirmation();
+
+  // My Orders and its nested Edit/Cancel dialogs participate in the same
+  // same-document history stack as catalog/cart/checkout dialogs.
+  const previousUi = previousState.kailuUI;
+  const nextUiForTracking = nextState.kailuUI;
+  if (previousUi === "tracking-edit" && nextUiForTracking !== "tracking-edit") closeKailuTrackingEdit({ fromPopstate: true, skipHistory: true });
+  if (previousUi === "tracking-cancel" && nextUiForTracking !== "tracking-cancel") closeKailuTrackingCancel({ fromPopstate: true, skipHistory: true });
+  if (previousUi === "tracking-success" && nextUiForTracking !== "tracking-success") closeKailuTrackingSuccess({ fromPopstate: true, skipHistory: true });
+  const trackingStateIsOpen = ["tracking", "tracking-edit", "tracking-cancel", "tracking-success"].includes(nextUiForTracking);
+  if (trackingStateIsOpen && kailuTrackingModal && kailuTrackingModal.hidden) openKailuOrderTracking({ fromHistory: true });
+  else if (!trackingStateIsOpen && kailuTrackingModal && !kailuTrackingModal.hidden) closeKailuOrderTracking({ fromPopstate: true, skipHistory: true });
+  if (nextUiForTracking === "tracking-edit" && kailuTrackingEditingOrderId && kailuTrackingEditModal?.hidden) openKailuTrackingEdit(kailuTrackingEditingOrderId, { fromHistory: true });
+  if (nextUiForTracking === "tracking-cancel" && kailuTrackingCancelOrderId && kailuTrackingCancelModal?.hidden) openKailuTrackingCancel(kailuTrackingCancelOrderId, { fromHistory: true });
+  if (nextUiForTracking === "tracking-success" && kailuTrackingSuccessModal?.hidden) openKailuTrackingSuccessModal(kailuTrackingSuccessTitle, kailuTrackingSuccessMessage, { fromHistory: true });
 
   if (previousState.kailuUI === "success") {
     // Close the dialog immediately on the first system/browser Back press.

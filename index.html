@@ -36,7 +36,7 @@
   <link rel="icon" type="image/png" href="images/kailu-logo-mark-tm.webp">
   <meta property="og:title" content="KAILU CREATION™ | Your Style, Our Creation">
   <meta property="og:image" content="images/kailu-logo-transparent-tm.webp">
-  <link rel="stylesheet" href="style.css?v=20261108-order-success-restored">
+  <link rel="stylesheet" href="style.css?v=20261207-customer-order-tracking">
 </head>
 
   
@@ -60,6 +60,10 @@
     <button id="wishlistShortcut" class="wishlist-shortcut" type="button" aria-label="Show wishlist" aria-pressed="false" title="Show wishlist">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg>
       <span id="wishlistCount" class="wishlist-count">0</span>
+    </button>
+    <button id="myOrdersShortcut" class="my-orders-shortcut" type="button" aria-label="મારા ઓર્ડર જુઓ" title="My Orders">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5h14l1 12H4l1-12Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/><path d="M9 13h6"/></svg>
+      <span class="my-orders-label">My Orders</span>
     </button>
     <button id="cartShortcut" class="cart-shortcut" type="button" aria-label="Open cart">
       <span class="cart-icon" aria-hidden="true">🛍</span> Cart <span id="cartCount" class="count">0</span>
@@ -234,6 +238,87 @@
       <button id="continueShoppingSuccess" class="success-continue" type="button">Continue Shopping</button>
     </div>
   </div>
+  <div id="orderTrackingModal" class="order-tracking-modal" hidden role="dialog" aria-modal="true" aria-labelledby="trackingTitle">
+    <button class="order-tracking-backdrop" type="button" data-close-order-tracking aria-label="Close My Orders"></button>
+    <section class="order-tracking-panel">
+      <header class="tracking-modal-head">
+        <div class="tracking-brand-lockup">
+          <img src="images/kailu-logo-mark-tm.webp" alt="KAILU CREATION logo">
+          <div><span>KAILU CREATION</span><h2 id="trackingTitle">મારા ઓર્ડર <small>MY ORDERS</small></h2></div>
+        </div>
+        <button id="closeOrderTracking" class="tracking-close-button" type="button" aria-label="Close My Orders">×</button>
+      </header>
+      <div class="tracking-modal-body">
+        <section id="trackingVerificationPanel" class="tracking-verification-panel">
+          <div class="tracking-intro-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8.5h14l1 12H4l1-12Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/><path d="M9 13h6"/></svg></div>
+          <h3>તમારા ઓર્ડર સુરક્ષિત રીતે જુઓ</h3>
+          <p>તમારો ઓર્ડર જોવા માટે ઓર્ડર કરતી વખતે આપેલું પૂરું નામ અને મોબાઇલ નંબર દાખલ કરો.</p>
+          <form id="trackingVerifyForm" novalidate>
+            <label class="tracking-field-label" for="trackingCustomerName">Customer Full Name</label>
+            <input id="trackingCustomerName" name="customerName" class="tracking-input" type="text" autocomplete="name" maxlength="100" placeholder="તમારું પૂરું નામ" required>
+            <label class="tracking-field-label" for="trackingMobileNumber">Mobile Number</label>
+            <input id="trackingMobileNumber" name="mobileNumber" class="tracking-input" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" pattern="[6-9][0-9]{9}" placeholder="10 અંકનો મોબાઇલ નંબર" required>
+            <button id="trackingVerifyButton" class="tracking-primary-button" type="submit">મારા ઓર્ડર જુઓ <span>→</span></button>
+            <p id="trackingVerifyMessage" class="tracking-form-message" role="status" aria-live="polite"></p>
+          </form>
+          <p class="tracking-privacy-note">તમારી વિગતો Google Sheets માં રહેલા ઓર્ડર રેકોર્ડ સાથે ચકાસવામાં આવશે.</p>
+        </section>
+        <section id="trackingOrdersPanel" class="tracking-orders-panel" hidden>
+          <div class="tracking-orders-toolbar">
+            <div><span class="tracking-eyebrow">ORDER HISTORY</span><h3>તમારા બધા ઓર્ડર</h3><p id="trackingCustomerSummary"></p></div>
+            <button id="trackingChangeCustomer" class="tracking-text-button" type="button">બીજા ઓર્ડર જુઓ</button>
+          </div>
+          <div id="trackingOrdersList" class="tracking-orders-list" aria-live="polite"></div>
+        </section>
+      </div>
+    </section>
+  </div>
+
+  <div id="trackingEditModal" class="tracking-submodal" hidden role="dialog" aria-modal="true" aria-labelledby="trackingEditTitle">
+    <button class="tracking-submodal-backdrop" type="button" data-close-tracking-edit aria-label="Close Edit Order"></button>
+    <section class="tracking-submodal-card">
+      <header class="tracking-submodal-head"><div><span class="tracking-eyebrow">UPDATE ORDER</span><h2 id="trackingEditTitle">Edit Order</h2></div><button type="button" class="tracking-close-button" data-close-tracking-edit aria-label="Close">×</button></header>
+      <form id="trackingEditForm" class="tracking-edit-form" novalidate>
+        <div class="tracking-edit-grid">
+          <label>Customer Name<input id="trackingEditName" class="tracking-input" type="text" maxlength="100" required></label>
+          <label>Mobile Number<input id="trackingEditMobile" class="tracking-input" type="tel" inputmode="numeric" maxlength="10" required></label>
+          <label>House No. / Building<input id="trackingEditHouse" class="tracking-input" type="text" maxlength="150" required></label>
+          <label>Landmark<input id="trackingEditLandmark" class="tracking-input" type="text" maxlength="150"></label>
+          <label class="tracking-edit-wide">Road / Area / Colony<input id="trackingEditRoad" class="tracking-input" type="text" maxlength="200" required></label>
+          <label>Pincode<input id="trackingEditPincode" class="tracking-input" type="text" inputmode="numeric" maxlength="6" required></label>
+          <label>City / District<input id="trackingEditCity" class="tracking-input" type="text" readonly></label>
+          <label>State<input id="trackingEditState" class="tracking-input" type="text" readonly></label>
+          <div class="tracking-pin-help tracking-edit-wide" id="trackingEditPinHelp" aria-live="polite">PIN code બદલાય તો તેની serviceability ફરી તપાસવામાં આવશે.</div>
+        </div>
+        <div class="tracking-edit-items-heading"><h3>Products & Sizes</h3><p>પ્રોડક્ટ બદલી શકાતી નથી; Size અને Quantity બદલી શકો છો.</p></div>
+        <div id="trackingEditItems" class="tracking-edit-items"></div>
+        <p id="trackingEditMessage" class="tracking-form-message" role="status" aria-live="polite"></p>
+        <div class="tracking-submodal-actions"><button type="button" class="tracking-secondary-button" data-close-tracking-edit>Cancel</button><button id="trackingEditSave" class="tracking-primary-button" type="submit">Save Changes</button></div>
+      </form>
+    </section>
+  </div>
+
+  <div id="trackingCancelModal" class="tracking-submodal" hidden role="alertdialog" aria-modal="true" aria-labelledby="trackingCancelTitle">
+    <button class="tracking-submodal-backdrop" type="button" data-close-tracking-cancel aria-label="Close confirmation"></button>
+    <section class="tracking-confirm-card">
+      <span class="tracking-confirm-icon" aria-hidden="true">!</span>
+      <h2 id="trackingCancelTitle">ઓર્ડર રદ કરવો છે?</h2>
+      <p>શું તમે ખરેખર આ ઓર્ડર રદ કરવા માંગો છો?</p>
+      <div class="tracking-submodal-actions"><button type="button" class="tracking-secondary-button" data-close-tracking-cancel>ના, મારો ઓર્ડર ચાલુ રાખો</button><button id="confirmTrackingCancel" type="button" class="tracking-danger-button">હા, ઓર્ડર રદ કરો</button></div>
+      <p id="trackingCancelMessage" class="tracking-form-message" role="status" aria-live="polite"></p>
+    </section>
+  </div>
+
+  <div id="trackingSuccessModal" class="tracking-submodal tracking-success-modal" hidden role="dialog" aria-modal="true" aria-labelledby="trackingSuccessTitle">
+    <button class="tracking-submodal-backdrop" type="button" data-close-tracking-success aria-label="Close success message"></button>
+    <section class="tracking-confirm-card tracking-success-card">
+      <span class="tracking-success-check" aria-hidden="true">✓</span>
+      <h2 id="trackingSuccessTitle">Order Updated Successfully</h2>
+      <p id="trackingSuccessMessage">તમારી વિગતો સફળતાપૂર્વક અપડેટ થઈ ગઈ છે.</p>
+      <div class="tracking-submodal-actions"><button id="closeTrackingSuccess" type="button" class="tracking-primary-button">Continue</button></div>
+    </section>
+  </div>
+
   <div id="catalogDetailsModal" class="catalog-details-modal" hidden role="dialog" aria-modal="true" aria-labelledby="detailProductName">
     <button class="catalog-details-backdrop" type="button" data-close-catalog-details aria-label="Close catalog details"></button>
     <section class="catalog-details-panel">
@@ -302,6 +387,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="pincode-serviceability.js"></script>
   <script src="products-data.js?v=20261029-video-icon-fix"></script>
-  <script src="script.js?v=20261108-order-success-restored"></script>
+  <script src="script.js?v=20261207-customer-order-tracking"></script>
 </body>
 </html>
