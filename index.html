@@ -61,7 +61,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg>
       <span id="wishlistCount" class="wishlist-count">0</span>
     </button>
-    <button id="myOrdersShortcut" class="my-orders-shortcut" type="button" aria-label="મારા ઓર્ડર જુઓ" title="મારા ઓર્ડર (My Orders)">
+    <button id="myOrdersShortcut" class="my-orders-shortcut" type="button" aria-label="View My Orders" title="My Orders">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.5 8.5h11l1.2 12h-13l.8-12Z"/><path d="M9 8.5V6a3 3 0 0 1 6 0v2.5M9.5 12.2h5M9.5 15.6h5"/></svg>
     </button>
     <button id="cartShortcut" class="cart-shortcut" type="button" aria-label="Open cart">
@@ -74,7 +74,7 @@
       <div class="hero-copy">
         <span class="eyebrow"><span class="eyebrow-line"></span> THE KAILU EXPERIENCE · ETHNIC WEAR</span>
         <h1>Your Style,<br><em>Our Creation.</em></h1>
-        <p>खूबसूरत एथनिक कलेक्शन, सोच-समझकर तैयार की गई पैकेजिंग और हर ऑर्डर में खास एहसास। अपनी पसंद चुनें और ऑर्डर करें।</p>
+        <p>Explore our beautiful ethnic collections, thoughtfully prepared packaging, and a special touch in every order. Choose your favorite and place your order.</p>
         <div class="hero-actions">
           <a href="#products" class="primary-link">Discover the Collection <span>↗</span></a>
           
@@ -242,21 +242,21 @@
     <section class="tracking-panel">
       <header class="tracking-header">
         <img src="images/kailu-logo-mark-tm.webp" alt="KAILU CREATION" class="tracking-logo">
-        <div><span class="tracking-eyebrow">KAILU CREATION</span><h2 id="myOrdersTitle">મારા ઓર્ડર <small>MY ORDERS</small></h2></div>
+        <div><span class="tracking-eyebrow">KAILU CREATION</span><h2 id="myOrdersTitle">My Orders</h2></div>
         <button id="closeMyOrders" class="tracking-close" type="button" aria-label="Close My Orders">×</button>
       </header>
       <div class="tracking-body">
         <section id="trackingVerifySection" class="tracking-verify-section">
-          <p class="tracking-intro">તમારા ઓર્ડર જોવા માટે ઓર્ડર કરતી વખતે આપેલું પૂરું નામ અને મોબાઇલ નંબર દાખલ કરો.</p>
+          <p class="tracking-intro">Enter the full name and mobile number used when placing your order to view your orders.</p>
           <form id="trackingVerifyForm" class="tracking-verify-form" novalidate>
-            <div class="tracking-verify-field"><label for="trackingCustomerName">ગ્રાહકનું પૂરું નામ</label><input id="trackingCustomerName" name="customerName" type="text" maxlength="100" autocomplete="name" placeholder="તમારું પૂરું નામ" required></div>
-            <div class="tracking-verify-field"><label for="trackingMobileNumber">મોબાઇલ નંબર</label><input id="trackingMobileNumber" name="mobileNumber" type="tel" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" autocomplete="tel-national" placeholder="10 અંકનો મોબાઇલ નંબર" required></div>
-            <button id="trackingVerifyButton" class="tracking-primary-button" type="submit">મારા ઓર્ડર જુઓ <span>→</span></button>
+            <div class="tracking-verify-field"><label for="trackingCustomerName">Full Name</label><input id="trackingCustomerName" name="customerName" type="text" maxlength="100" autocomplete="name" placeholder="Enter your full name" required></div>
+            <div class="tracking-verify-field"><label for="trackingMobileNumber">Mobile Number</label><input id="trackingMobileNumber" name="mobileNumber" type="tel" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" autocomplete="tel-national" placeholder="10-digit mobile number" required></div>
+            <button id="trackingVerifyButton" class="tracking-primary-button" type="submit">View My Orders <span>→</span></button>
           </form>
           <p id="trackingVerifyMessage" class="tracking-feedback" role="status" aria-live="polite"></p>
         </section>
         <section id="trackingOrdersSection" class="tracking-orders-section" hidden>
-          <div class="tracking-orders-heading"><div><span class="tracking-eyebrow">ORDER HISTORY</span><h3>તમારા બધા ઓર્ડર</h3></div><button id="trackingChangeCustomer" type="button" class="tracking-text-button">બીજી વિગતો દાખલ કરો</button></div>
+          <div class="tracking-orders-heading"><div><span class="tracking-eyebrow">ORDER HISTORY</span><h3>All Your Orders</h3></div><button id="trackingChangeCustomer" type="button" class="tracking-text-button">Enter Different Details</button></div>
           <div id="trackingOrdersList" class="tracking-orders-list" aria-live="polite"></div>
           <p id="trackingOrdersMessage" class="tracking-feedback" role="status" aria-live="polite"></p>
         </section>
@@ -265,31 +265,31 @@
   </div>
   <div id="orderEditModal" class="tracking-edit-modal" hidden role="dialog" aria-modal="true" aria-labelledby="orderEditTitle">
     <button class="tracking-edit-backdrop" type="button" data-close-order-edit aria-label="Close Edit Order"></button>
-    <section class="tracking-edit-panel"><header class="tracking-edit-header"><div><span class="tracking-eyebrow">UPDATE ORDER</span><h2 id="orderEditTitle">ઓર્ડર એડિટ કરો</h2></div><button id="closeOrderEdit" class="tracking-close" type="button" aria-label="Close Edit Order">×</button></header><div id="orderEditContent" class="tracking-edit-content"></div></section>
+    <section class="tracking-edit-panel"><header class="tracking-edit-header"><div><span class="tracking-eyebrow">UPDATE ORDER</span><h2 id="orderEditTitle">Edit Order</h2></div><button id="closeOrderEdit" class="tracking-close" type="button" aria-label="Close Edit Order">×</button></header><div id="orderEditContent" class="tracking-edit-content"></div></section>
   </div>
   <div id="orderCancelConfirm" class="tracking-confirm-modal" hidden role="alertdialog" aria-modal="true" aria-labelledby="orderCancelTitle">
     <section class="tracking-confirm-card tracking-cancel-card">
       <span class="tracking-confirm-icon">!</span>
-      <h3 id="orderCancelTitle">ઓર્ડર રદ કરવાની પુષ્ટિ</h3>
-      <p>શું તમે ખરેખર આ ઓર્ડર રદ કરવા માંગો છો?</p>
+      <h3 id="orderCancelTitle">Confirm Order Cancellation</h3>
+      <p>Are you sure you want to cancel this order?</p>
       <div class="tracking-cancel-reason-field">
-        <label for="cancelOrderReason">ઓર્ડર રદ કરવાનું કારણ <strong>*</strong></label>
+        <label for="cancelOrderReason">Cancellation Reason <strong>*</strong></label>
         <select id="cancelOrderReason" required>
-          <option value="">કારણ પસંદ કરો</option>
-          <option value="જરૂર નથી / વિચાર બદલાયો">જરૂર નથી / વિચાર બદલાયો</option>
-          <option value="ખોટી સાઇઝ પસંદ થઈ">ખોટી સાઇઝ પસંદ થઈ</option>
-          <option value="ખોટો પ્રોડક્ટ પસંદ થયો">ખોટો પ્રોડક્ટ પસંદ થયો</option>
-          <option value="સરનામું અથવા મોબાઇલ નંબર ખોટો છે">સરનામું અથવા મોબાઇલ નંબર ખોટો છે</option>
-          <option value="ડિલિવરીમાં વધુ સમય લાગે છે">ડિલિવરીમાં વધુ સમય લાગે છે</option>
-          <option value="બીજા સ્ટોર પરથી ખરીદી કરી">બીજા સ્ટોર પરથી ખરીદી કરી</option>
-          <option value="બીજું કારણ">બીજું કારણ</option>
+          <option value="">Select a reason</option>
+          <option value="No longer needed / Changed my mind">No longer needed / Changed my mind</option>
+          <option value="Incorrect size selected">Incorrect size selected</option>
+          <option value="Incorrect product selected">Incorrect product selected</option>
+          <option value="Incorrect address or mobile number">Incorrect address or mobile number</option>
+          <option value="Delivery is taking too long">Delivery is taking too long</option>
+          <option value="Purchased from another store">Purchased from another store</option>
+          <option value="Other">Other</option>
         </select>
-        <textarea id="cancelOrderReasonDetails" rows="3" maxlength="500" placeholder="રદ કરવાનું કારણ લખો…" hidden></textarea>
+        <textarea id="cancelOrderReasonDetails" rows="3" maxlength="500" placeholder="Enter the reason for cancellation..." hidden></textarea>
       </div>
       <p id="cancelOrderMessage" class="tracking-feedback" role="status" aria-live="polite"></p>
       <div class="tracking-confirm-actions">
-        <button id="confirmCancelOrder" type="button" class="tracking-danger-button">હા, ઓર્ડર રદ કરો</button>
-        <button id="keepOrderButton" type="button" class="tracking-secondary-button">ના, મારો ઓર્ડર ચાલુ રાખો</button>
+        <button id="confirmCancelOrder" type="button" class="tracking-danger-button">Yes, Cancel Order</button>
+        <button id="keepOrderButton" type="button" class="tracking-secondary-button">No, Keep My Order</button>
       </div>
     </section>
   </div>

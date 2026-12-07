@@ -6,7 +6,7 @@ const ORDER_LEDGER_SHEET_NAME = "_KAILU_Order_Request_Log";
 const TRACKING_EXTRA_HEADERS_ = ["AWB ID", "Cancellation Date", "Last Updated", "Cancel Reason", "Rating", "Feedback", "Feedback Date"];
 const KAILU_DEFAULT_PRODUCTS_URL_ = "https://kaklotar9985.github.io/KAILU-CREATION-V2/products-data.js";
 const KAILU_DEFAULT_PINCODE_URL_ = "https://kaklotar9985.github.io/KAILU-CREATION-V2/pincode-serviceability.js";
-const KAILU_GENERIC_VERIFY_ERROR_ = "તમારી વિગતો મેચ થતી નથી. કૃપા કરીને નામ અને મોબાઇલ નંબર ફરીથી તપાસો.";
+const KAILU_GENERIC_VERIFY_ERROR_ = "Your details do not match. Please check your name and mobile number and try again.";
 
 // Required order layout: A:R (18 columns), in the exact order supplied.
 const HEADERS = [
@@ -751,19 +751,19 @@ function cancelCustomerOrder_(sheet, order, p) {
   if (!orderCanBeChanged_(order)) throw new Error("This order can no longer be cancelled because shipping has started or it is already closed.");
 
   const allowedReasons = [
-    "જરૂર નથી / વિચાર બદલાયો",
-    "ખોટી સાઇઝ પસંદ થઈ",
-    "ખોટો પ્રોડક્ટ પસંદ થયો",
-    "સરનામું અથવા મોબાઇલ નંબર ખોટો છે",
-    "ડિલિવરીમાં વધુ સમય લાગે છે",
-    "બીજા સ્ટોર પરથી ખરીદી કરી",
-    "બીજું કારણ"
+    "No longer needed / Changed my mind",
+    "Incorrect size selected",
+    "Incorrect product selected",
+    "Incorrect address or mobile number",
+    "Delivery is taking too long",
+    "Purchased from another store",
+    "Other"
   ];
   const reason = String((p && p.cancelReason) || "").trim();
   const details = String((p && p.cancelReasonDetails) || "").trim();
-  if (allowedReasons.indexOf(reason) < 0) throw new Error("કૃપા કરીને ઓર્ડર રદ કરવાનું કારણ પસંદ કરો.");
-  if (details.length > 500) throw new Error("રદ કરવાનું કારણ 500 અક્ષરથી ઓછું હોવું જોઈએ.");
-  if (reason === "બીજું કારણ" && details.length < 3) throw new Error("કૃપા કરીને બીજું કારણ લખો.");
+  if (allowedReasons.indexOf(reason) < 0) throw new Error("Please select a cancellation reason.");
+  if (details.length > 500) throw new Error("The cancellation reason must be 500 characters or fewer.");
+  if (reason === "Other" && details.length < 3) throw new Error("Please enter the reason for cancellation.");
   const storedReason = details ? (reason + " — " + details) : reason;
 
   const map = getHeaderMap_(sheet);
@@ -782,14 +782,14 @@ function cancelCustomerOrder_(sheet, order, p) {
 
 function saveCustomerFeedback_(sheet, order, p) {
   if (String(order.status || "").trim().toLowerCase() !== "delivered") {
-    throw new Error("ઓર્ડર Delivered થયા પછી જ Rating અને Feedback આપી શકશો.");
+    throw new Error("You can submit a rating and feedback only after the order has been delivered.");
   }
   const rating = Number(p && p.rating);
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-    throw new Error("કૃપા કરીને 1 થી 5 સ્ટારનું Rating પસંદ કરો.");
+    throw new Error("Please select a rating from 1 to 5 stars.");
   }
   const feedback = String((p && p.feedback) || "").trim();
-  if (feedback.length > 1000) throw new Error("Feedback 1000 અક્ષરથી ઓછો હોવો જોઈએ.");
+  if (feedback.length > 1000) throw new Error("Feedback must be 1,000 characters or fewer.");
 
   const map = getHeaderMap_(sheet);
   const ratingColumn = getHeaderColumn_(map, "Rating");
@@ -797,17 +797,17 @@ function saveCustomerFeedback_(sheet, order, p) {
   const feedbackDateColumn = getHeaderColumn_(map, "Feedback Date");
   const updatedColumn = getHeaderColumn_(map, "Last Updated");
   if (!ratingColumn || !feedbackColumn || !feedbackDateColumn) {
-    throw new Error("Rating અને Feedback માટેના Sheet Columns ઉપલબ્ધ નથી.");
+    throw new Error("The Rating and Feedback columns are not available in the Sheet.");
   }
   const existingRating = String(sheet.getRange(order.rowNumber, ratingColumn).getDisplayValue() || "").trim();
-  if (existingRating) throw new Error("આ ઓર્ડર માટે Rating અને Feedback પહેલેથી મોકલવામાં આવ્યા છે.");
+  if (existingRating) throw new Error("Rating and feedback have already been submitted for this order.");
 
   const now = new Date();
   sheet.getRange(order.rowNumber, ratingColumn).setValue(rating);
   sheet.getRange(order.rowNumber, feedbackColumn).setValue(safeCell_(feedback));
   sheet.getRange(order.rowNumber, feedbackDateColumn).setValue(now).setNumberFormat("dd/MM/yyyy HH:mm:ss");
   if (updatedColumn) sheet.getRange(order.rowNumber, updatedColumn).setValue(now).setNumberFormat("dd/MM/yyyy HH:mm:ss");
-  return { ok: true, message: "તમારા Rating અને Feedback સફળતાપૂર્વક સેવ થયા.", orderId: order.orderId, rating: rating, feedback: feedback };
+  return { ok: true, message: "Your rating and feedback were saved successfully.", orderId: order.orderId, rating: rating, feedback: feedback };
 }
 
 function adminUpdateOrderStatus_(p) {

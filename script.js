@@ -3002,7 +3002,7 @@ function trackingApiRequest(action, values = {}) {
       activeScripts.clear();
       try { frame.remove(); } catch (_) {}
       try { form.remove(); } catch (_) {}
-      resolve(payload || { ok: false, message: "ઓર્ડર ટ્રેકિંગ સેવા હાલમાં ઉપલબ્ધ નથી. કૃપા કરીને ફરી પ્રયાસ કરો." });
+      resolve(payload || { ok: false, message: "Order tracking is temporarily unavailable. Please try again." });
     };
 
     // Read the POST result through JSONP polling. Apps Script redirects POST
@@ -3054,7 +3054,7 @@ function trackingApiRequest(action, values = {}) {
 
     timeoutId = window.setTimeout(() => finish({
       ok: false,
-      message: "Google Apps Script તરફથી Tracking પરિણામ મળ્યું નથી. Code.gs ને Save કરીને Web App માં New version Deploy કરો અને GOOGLE_SCRIPT_URL એ જ Deployment URL છે તેની ખાતરી કરો."
+      message: "No tracking response was received from Google Apps Script. Save Code.gs, deploy a new Web App version, and make sure GOOGLE_SCRIPT_URL matches the deployed Web App URL."
     }), 30000);
 
     const form = document.createElement("form");
@@ -3078,7 +3078,7 @@ function trackingApiRequest(action, values = {}) {
       form.submit();
       pollTimer = window.setTimeout(pollTrackingResult, 900);
     } catch (error) {
-      finish({ ok: false, message: "Tracking request મોકલી શકાયો નથી. Internet connection તપાસો." });
+      finish({ ok: false, message: "The tracking request could not be sent. Please check your internet connection." });
     }
     window.setTimeout(() => { try { form.remove(); } catch (_) {} }, 1000);
   });
@@ -3140,24 +3140,24 @@ function submitTrackingVerification(event) {
   const customerName = normalizeTrackingName(nameField?.value);
   const mobileNumber = String(mobileField?.value || "").trim();
   if (!customerName) {
-    showTrackingMessage(trackingVerifyMessage, "કૃપા કરીને તમારું પૂરું નામ દાખલ કરો.");
+    showTrackingMessage(trackingVerifyMessage, "Please enter your full name.");
     nameField?.focus();
     return;
   }
   if (!/^[6-9]\d{9}$/.test(mobileNumber)) {
-    showTrackingMessage(trackingVerifyMessage, "કૃપા કરીને 6, 7, 8 અથવા 9 થી શરૂ થતો 10 અંકનો મોબાઇલ નંબર દાખલ કરો.");
+    showTrackingMessage(trackingVerifyMessage, "Please enter a valid 10-digit mobile number starting with 6, 7, 8, or 9.");
     mobileField?.focus();
     return;
   }
 
   trackingVerifyButton.disabled = true;
-  trackingVerifyButton.textContent = "ઓર્ડર શોધી રહ્યા છીએ…";
-  showTrackingMessage(trackingVerifyMessage, "તમારી વિગતો ચકાસી રહ્યા છીએ…", false);
+  trackingVerifyButton.textContent = "Searching for orders...";
+  showTrackingMessage(trackingVerifyMessage, "Verifying your details...", false);
   trackingApiRequest("trackVerify", { customerName, mobileNumber }).then(result => {
     if (!result || result.ok !== true || !Array.isArray(result.orders)) {
-      const message = result?.message || "તમારી વિગતો મેચ થતી નથી. કૃપા કરીને નામ અને મોબાઇલ નંબર ફરીથી તપાસો.";
+      const message = result?.message || "Your details do not match. Please check your name and mobile number and try again.";
       const displayMessage = /details do not match|match/i.test(message)
-        ? "તમારી વિગતો મેચ થતી નથી. કૃપા કરીને નામ અને મોબાઇલ નંબર ફરીથી તપાસો."
+        ? "Your details do not match. Please check your name and mobile number and try again."
         : message;
       showTrackingMessage(trackingVerifyMessage, displayMessage);
       return;
@@ -3167,14 +3167,14 @@ function submitTrackingVerification(event) {
     showTrackingOrders();
   }).finally(() => {
     trackingVerifyButton.disabled = false;
-    trackingVerifyButton.innerHTML = 'મારા ઓર્ડર જુઓ <span>→</span>';
+    trackingVerifyButton.innerHTML = 'View My Orders <span>→</span>';
   });
 }
 
 function showTrackingOrders() {
   if (trackingVerifySection) trackingVerifySection.hidden = true;
   if (trackingOrdersSection) trackingOrdersSection.hidden = false;
-  showTrackingMessage(trackingOrdersMessage, `${trackingOrders.length} ઓર્ડર મળ્યા.`, false);
+  showTrackingMessage(trackingOrdersMessage, `${trackingOrders.length} orders found.`, false);
   renderTrackingOrders();
 }
 
@@ -3196,6 +3196,25 @@ function trackingItemImages(sku) {
 
 const trackingProgressStages = ["New", "Order Received", "Order Confirmed", "Processing", "Packed", "Shipping", "Shipped", "Out for Delivery", "Delivered"];
 
+function trackingDisplayCancelReason(reason) {
+  const raw = String(reason || "").trim();
+  if (!raw) return "";
+  const translations = {
+    "\u0a9c\u0ab0\u0ac2\u0ab0 \u0aa8\u0aa5\u0ac0 / \u0ab5\u0abf\u0a9a\u0abe\u0ab0 \u0aac\u0aa6\u0ab2\u0abe\u0aaf\u0acb": "No longer needed / Changed my mind",
+    "\u0a96\u0acb\u0a9f\u0ac0 \u0ab8\u0abe\u0a87\u0a9d \u0aaa\u0ab8\u0a82\u0aa6 \u0aa5\u0a88": "Incorrect size selected",
+    "\u0a96\u0acb\u0a9f\u0acb \u0aaa\u0acd\u0ab0\u0acb\u0aa1\u0a95\u0acd\u0a9f \u0aaa\u0ab8\u0a82\u0aa6 \u0aa5\u0aaf\u0acb": "Incorrect product selected",
+    "\u0ab8\u0ab0\u0aa8\u0abe\u0aae\u0ac1\u0a82 \u0a85\u0aa5\u0ab5\u0abe \u0aae\u0acb\u0aac\u0abe\u0a87\u0ab2 \u0aa8\u0a82\u0aac\u0ab0 \u0a96\u0acb\u0a9f\u0acb \u0a9b\u0ac7": "Incorrect address or mobile number",
+    "\u0aa1\u0abf\u0ab2\u0abf\u0ab5\u0ab0\u0ac0\u0aae\u0abe\u0a82 \u0ab5\u0aa7\u0ac1 \u0ab8\u0aae\u0aaf \u0ab2\u0abe\u0a97\u0ac7 \u0a9b\u0ac7": "Delivery is taking too long",
+    "\u0aac\u0ac0\u0a9c\u0abe \u0ab8\u0acd\u0a9f\u0acb\u0ab0 \u0aaa\u0ab0\u0aa5\u0ac0 \u0a96\u0ab0\u0ac0\u0aa6\u0ac0 \u0a95\u0ab0\u0ac0": "Purchased from another store",
+    "\u0aac\u0ac0\u0a9c\u0ac1\u0a82 \u0a95\u0abe\u0ab0\u0aa3": "Other"
+  };
+  const separator = " — ";
+  const splitAt = raw.indexOf(separator);
+  const base = splitAt >= 0 ? raw.slice(0, splitAt) : raw;
+  const details = splitAt >= 0 ? raw.slice(splitAt + separator.length) : "";
+  return (translations[base] || base) + (details ? separator + details : "");
+}
+
 function trackingStatusClass(status) {
   const normalized = String(status || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
   if (!normalized) return "status-unavailable";
@@ -3206,8 +3225,8 @@ function renderTrackingProgress(status) {
   const normalized = String(status || "").trim().toLowerCase();
   if (!normalized || normalized === "cancelled" || !trackingProgressStages.some(stage => stage.toLowerCase() === normalized)) {
     return normalized === "cancelled"
-      ? '<div class="tracking-no-status">આ ઓર્ડર રદ કરવામાં આવ્યો છે.</div>'
-      : '<div class="tracking-no-status">સ્ટેટસ અપડેટ ઉપલબ્ધ નથી.</div>';
+      ? '<div class="tracking-no-status">This order has been cancelled.</div>'
+      : '<div class="tracking-no-status">No status update is available.</div>';
   }
   const currentIndex = trackingProgressStages.findIndex(stage => stage.toLowerCase() === normalized);
   return `<div class="tracking-progress-wrap"><div class="tracking-progress" aria-label="Order progress">${trackingProgressStages.map((stage, index) => {
@@ -3218,7 +3237,7 @@ function renderTrackingProgress(status) {
 
 function trackingOrderAddress(order) {
   return [order.houseBuilding, order.landmark, order.roadArea, order.pincode, order.city, order.state]
-    .map(value => String(value || "").trim()).filter(Boolean).join(", ") || "સરનામું ઉપલબ્ધ નથી";
+    .map(value => String(value || "").trim()).filter(Boolean).join(", ") || "Address not available";
 }
 
 function trackingMoney(value) {
@@ -3230,21 +3249,21 @@ function renderTrackingOrders() {
   if (!trackingOrdersList) return;
   trackingOrdersList.innerHTML = trackingOrders.map(order => {
     const status = String(order.status || "").trim();
-    const statusText = status || "સ્ટેટસ અપડેટ ઉપલબ્ધ નથી";
+    const statusText = status || "Status update not available";
     const editable = ["new", "order received", "order confirmed", "processing", "packed"].includes(status.toLowerCase()) && !String(order.awbId || "").trim();
     const items = Array.isArray(order.items) ? order.items : [];
     const itemMarkup = items.map(item => {
       const images = trackingItemImages(item.sku);
-      const priceText = Number(item.unitPrice) > 0 ? `${trackingMoney(item.unitPrice)} × ${Number(item.quantity) || 1} = ${trackingMoney(item.lineTotal || (item.unitPrice * item.quantity))}` : `${Number(item.quantity) || 1} નંગ`;
+      const priceText = Number(item.unitPrice) > 0 ? `${trackingMoney(item.unitPrice)} × ${Number(item.quantity) || 1} = ${trackingMoney(item.lineTotal || (item.unitPrice * item.quantity))}` : `${Number(item.quantity) || 1} items`;
       return `<article class="tracking-item">
         <img class="tracking-item-photo" src="${escapeHtml(images[0])}" data-images="${escapeHtml(JSON.stringify(images))}" data-image-index="0" alt="${escapeHtml(item.productName || "KAILU CREATION product")}" loading="lazy">
         <div class="tracking-item-details"><h4 class="tracking-item-name">${escapeHtml(item.productName || "Product")}</h4>
           <div class="tracking-item-meta"><span>SKU: ${escapeHtml(item.sku || "—")}</span><span>Color: ${escapeHtml(item.color || "—")}</span><span>Size: ${escapeHtml(item.size || "—")}</span><span>Qty: ${Number(item.quantity) || 1}</span></div>
           <div class="tracking-item-price">${escapeHtml(priceText)}</div></div>
       </article>`;
-    }).join("") || '<p class="tracking-no-status">આ ઓર્ડરની વસ્તુઓની વિગતો ઉપલબ્ધ નથી.</p>';
+    }).join("") || '<p class="tracking-no-status">No item details are available for this order.</p>';
     return `<article class="tracking-order-card" data-order-id="${escapeHtml(order.orderId)}">
-      <div class="tracking-order-top"><div><div class="tracking-order-id">${escapeHtml(order.orderId)}</div><div class="tracking-order-date">${escapeHtml(order.orderDate || "તારીખ ઉપલબ્ધ નથી")}</div></div><span class="tracking-status-badge ${trackingStatusClass(status)}">${escapeHtml(statusText)}</span></div>
+      <div class="tracking-order-top"><div><div class="tracking-order-id">${escapeHtml(order.orderId)}</div><div class="tracking-order-date">${escapeHtml(order.orderDate || "Date not available")}</div></div><span class="tracking-status-badge ${trackingStatusClass(status)}">${escapeHtml(statusText)}</span></div>
       ${renderTrackingProgress(status)}
       <div class="tracking-order-items">${itemMarkup}</div>
       <div class="tracking-order-info">
@@ -3254,16 +3273,16 @@ function renderTrackingOrders() {
         ${order.awbId ? `<div class="tracking-info-block"><strong>AWB ID</strong><span>${escapeHtml(order.awbId)}</span></div>` : ""}
       </div>
       <div class="tracking-order-total"><span>Order Total</span><strong>${trackingMoney(order.total)}</strong></div>
-      ${status.toLowerCase() === "cancelled" && order.cancelReason ? `<div class="tracking-cancel-reason"><strong>ઓર્ડર રદ કરવાનું કારણ:</strong><span>${escapeHtml(order.cancelReason)}</span></div>` : ""}
-      ${editable ? `<div class="tracking-order-actions"><button class="tracking-edit-button" type="button" data-edit-order="${escapeHtml(order.orderId)}">Edit Order</button><button class="tracking-cancel-button" type="button" data-cancel-order="${escapeHtml(order.orderId)}">Cancel Order</button></div>` : `<div class="tracking-disabled-note">${order.awbId ? "AWB ID ફાળવાઈ ગયો હોવાથી" : status.toLowerCase() === "cancelled" ? "ઓર્ડર પહેલેથી રદ હોવાથી" : "Shipping શરૂ થયા પછી"} Edit અને Cancel ઉપલબ્ધ નથી.</div>`}
+      ${status.toLowerCase() === "cancelled" && order.cancelReason ? `<div class="tracking-cancel-reason"><strong>Cancellation Reason:</strong><span>${escapeHtml(trackingDisplayCancelReason(order.cancelReason))}</span></div>` : ""}
+      ${editable ? `<div class="tracking-order-actions"><button class="tracking-edit-button" type="button" data-edit-order="${escapeHtml(order.orderId)}">Edit Order</button><button class="tracking-cancel-button" type="button" data-cancel-order="${escapeHtml(order.orderId)}">Cancel Order</button></div>` : `<div class="tracking-disabled-note">${order.awbId ? "An AWB ID has been assigned" : status.toLowerCase() === "cancelled" ? "The order has already been cancelled" : "Shipping has started"} Edit and Cancel are unavailable.</div>`}
       ${status.toLowerCase() === "delivered" ? (Number(order.rating) >= 1 && Number(order.rating) <= 5
-        ? `<section class="tracking-review-saved"><div class="tracking-review-saved-head"><strong>તમારું Rating</strong><span class="tracking-review-stars" aria-label="${Number(order.rating)} out of 5 stars">${"★".repeat(Number(order.rating))}${"☆".repeat(5 - Number(order.rating))}</span></div>${order.feedback ? `<p>${escapeHtml(order.feedback)}</p>` : `<p>Feedback લખ્યું નથી.</p>`}<small>${escapeHtml(order.feedbackDate || "")}</small></section>`
-        : `<section class="tracking-review-panel"><h4>તમારો અનુભવ જણાવો</h4><p>ઓર્ડર મળ્યો? તમારા અનુભવને 1 થી 5 સ્ટાર આપો.</p><form class="tracking-review-form" data-review-order="${escapeHtml(order.orderId)}">
-          <fieldset class="tracking-rating-field"><legend>Rating પસંદ કરો</legend><div class="tracking-rating-options">
+        ? `<section class="tracking-review-saved"><div class="tracking-review-saved-head"><strong>Your Rating</strong><span class="tracking-review-stars" aria-label="${Number(order.rating)} out of 5 stars">${"★".repeat(Number(order.rating))}${"☆".repeat(5 - Number(order.rating))}</span></div>${order.feedback ? `<p>${escapeHtml(order.feedback)}</p>` : `<p>No feedback provided.</p>`}<small>${escapeHtml(order.feedbackDate || "")}</small></section>`
+        : `<section class="tracking-review-panel"><h4>Share Your Experience</h4><p>Have you received your order? Rate your experience from 1 to 5 stars.</p><form class="tracking-review-form" data-review-order="${escapeHtml(order.orderId)}">
+          <fieldset class="tracking-rating-field"><legend>Select a Rating</legend><div class="tracking-rating-options">
             ${[1,2,3,4,5].map(value => `<label><input type="radio" name="rating" value="${value}" required><span aria-hidden="true">★</span><em>${value}</em></label>`).join("")}
           </div></fieldset>
-          <label class="tracking-review-label">Feedback (વૈકલ્પિક)<textarea name="feedback" rows="3" maxlength="1000" placeholder="તમારો અનુભવ અહીં લખો…"></textarea></label>
-          <button class="tracking-primary-button tracking-review-submit" type="submit">Rating અને Feedback મોકલો</button>
+          <label class="tracking-review-label">Feedback (Optional)<textarea name="feedback" rows="3" maxlength="1000" placeholder="Write your feedback here..."></textarea></label>
+          <button class="tracking-primary-button tracking-review-submit" type="submit">Submit Rating & Feedback</button>
           <p class="tracking-review-message" role="status" aria-live="polite"></p>
         </form></section>`) : ""}
     </article>`;
@@ -3291,7 +3310,7 @@ function openOrderEdit(orderId) {
   trackingActiveEditOrderId = orderId;
   const isEditable = ["new", "order received", "order confirmed", "processing", "packed"].includes(String(order.status || "").toLowerCase()) && !String(order.awbId || "").trim();
   if (!isEditable) {
-    showToast("આ ઓર્ડર હવે એડિટ કરી શકાતો નથી.");
+    showToast("This order can no longer be edited.");
     return;
   }
   const itemRows = (order.items || []).map((item, index) => {
@@ -3307,7 +3326,7 @@ function openOrderEdit(orderId) {
     </div>`;
   }).join("");
 
-  orderEditContent.innerHTML = `<p class="tracking-edit-help">નામ અથવા મોબાઇલ નંબર બદલશો તો આ ગ્રાહકના બધા ઓર્ડરમાં ઓળખ વિગતો અપડેટ થશે. કિંમતો અને પિનકોડ સર્વર પર ફરી ચકાસવામાં આવશે.</p>
+  orderEditContent.innerHTML = `<p class="tracking-edit-help">Changing the name or mobile number will update the customer details across all their orders. Prices and pincode will be revalidated on the server.</p>
     <form id="trackingOrderEditForm" class="tracking-edit-form" novalidate>
       <div class="edit-field"><label for="editCustomerName">Customer Name</label><input id="editCustomerName" name="customerName" type="text" maxlength="100" value="${escapeHtml(order.customerName || "")}" required></div>
       <div class="edit-field"><label for="editMobileNumber">Mobile Number</label><input id="editMobileNumber" name="mobileNumber" type="tel" inputmode="numeric" maxlength="10" pattern="[6-9][0-9]{9}" value="${escapeHtml(order.mobileNumber || "")}" required></div>
@@ -3318,7 +3337,7 @@ function openOrderEdit(orderId) {
       <div class="edit-field"><label for="editCity">City</label><input id="editCity" name="city" type="text" value="${escapeHtml(order.city || "")}" readonly></div>
       <div class="edit-field"><label for="editState">State</label><input id="editState" name="state" type="text" value="${escapeHtml(order.state || "")}" readonly></div>
       <h3 class="tracking-edit-items-heading">Products and Sizes</h3>${itemRows}
-      <button id="saveOrderEdit" class="tracking-primary-button tracking-edit-submit" type="submit">ફેરફાર સેવ કરો</button>
+      <button id="saveOrderEdit" class="tracking-primary-button tracking-edit-submit" type="submit">Save Changes</button>
       <p id="orderEditMessage" class="tracking-feedback" role="status" aria-live="polite"></p>
     </form>`;
   // Bind directly to the newly-created form. This avoids relying only on a
@@ -3330,7 +3349,7 @@ function openOrderEdit(orderId) {
     editSaveButton.addEventListener("click", () => {
       window.setTimeout(() => {
         if (editForm.dataset.kcSubmitting !== "1") {
-          showTrackingMessage($("#orderEditMessage"), "Save બટન ક્લિક થયું, પરંતુ Form Submit શરૂ થયું નથી. પેજ Refresh કરીને ફરી પ્રયાસ કરો.");
+          showTrackingMessage($("#orderEditMessage"), "The Save button was clicked, but form submission did not start. Refresh the page and try again.");
         }
       }, 0);
     });
@@ -3347,7 +3366,7 @@ async function saveOrderEdit(event) {
 
   const messageElement = $("#orderEditMessage");
   const saveButton = $("#saveOrderEdit");
-  const originalButtonText = "ફેરફાર સેવ કરો";
+  const originalButtonText = "Save Changes";
   const resetButton = () => {
     if (saveButton && saveButton.isConnected) {
       saveButton.disabled = false;
@@ -3357,7 +3376,7 @@ async function saveOrderEdit(event) {
   };
 
   try {
-    showTrackingMessage(messageElement, "તમારી વિગતો તપાસી રહ્યા છીએ…", false);
+    showTrackingMessage(messageElement, "Checking your details...", false);
     const formValue = name => form.elements[name]?.value ?? "";
     const customerName = normalizeTrackingName(formValue("customerName"));
     const mobileNumber = String(formValue("mobileNumber")).trim();
@@ -3365,11 +3384,11 @@ async function saveOrderEdit(event) {
     const pin = PINCODE_DATA[pincode];
 
     if (!customerName || !/^[6-9]\d{9}$/.test(mobileNumber)) {
-      showTrackingMessage(messageElement, "કૃપા કરીને માન્ય નામ અને 10 અંકનો મોબાઇલ નંબર દાખલ કરો.");
+      showTrackingMessage(messageElement, "Please enter a valid name and 10-digit mobile number.");
       return;
     }
     if (!pin || pin.cod !== true) {
-      showTrackingMessage(messageElement, "આ પિનકોડ ઉપલબ્ધ નથી અથવા COD સેવા ઉપલબ્ધ નથી.");
+      showTrackingMessage(messageElement, "This pincode is invalid or Cash on Delivery is unavailable.");
       $("#editPincode")?.focus();
       return;
     }
@@ -3380,15 +3399,15 @@ async function saveOrderEdit(event) {
       quantity: Number(row.querySelector('[name="quantity"]')?.value)
     }));
     if (!items.length || items.some(item => !item.sku || !item.size || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 20)) {
-      showTrackingMessage(messageElement, "કૃપા કરીને દરેક વસ્તુ માટે યોગ્ય Size અને Quantity પસંદ કરો.");
+      showTrackingMessage(messageElement, "Please select a valid size and quantity for each item.");
       return;
     }
 
     if (saveButton) {
       saveButton.disabled = true;
-      saveButton.textContent = "સેવ થઈ રહ્યું છે…";
+      saveButton.textContent = "Saving...";
     }
-    showTrackingMessage(messageElement, "તમારો Edit Request Google Sheets સુધી મોકલાઈ રહ્યો છે. કૃપા કરીને રાહ જુઓ…", false);
+    showTrackingMessage(messageElement, "Your edit request is being sent to Google Sheets. Please wait...", false);
 
     const result = await trackingApiRequest("editOrder", {
       ...trackingIdentity,
@@ -3403,13 +3422,13 @@ async function saveOrderEdit(event) {
     });
 
     if (!result?.ok) {
-      throw new Error(result?.message || "ઓર્ડર અપડેટ થઈ શક્યો નથી. કૃપા કરીને ફરી પ્રયાસ કરો.");
+      throw new Error(result?.message || "The order could not be updated. Please try again.");
     }
 
     // The backend has confirmed the write. Refresh the verified customer's
     // order list; a refresh failure must not misreport the saved edit as failed.
     trackingIdentity = { customerName, mobileNumber };
-    showTrackingMessage(messageElement, "ઓર્ડર Google Sheets માં સેવ થયો. ઓર્ડરની યાદી Refresh થઈ રહી છે…", false);
+    showTrackingMessage(messageElement, "The order was saved to Google Sheets. Refreshing your order list...", false);
     const refreshed = await trackingApiRequest("getOrders", trackingIdentity);
     if (refreshed?.ok && Array.isArray(refreshed.orders)) {
       trackingOrders = refreshed.orders;
@@ -3417,12 +3436,12 @@ async function saveOrderEdit(event) {
     }
     hideOrderEditModal();
     showToast(refreshed?.ok
-      ? "ઓર્ડરની વિગતો સફળતાપૂર્વક અપડેટ થઈ."
-      : "ઓર્ડર સેવ થયો છે. નવી વિગતો જોવા My Orders ફરી ખોલો.");
+      ? "Order details updated successfully."
+      : "The order was saved. Reopen My Orders to view the updated details.");
   } catch (error) {
     console.error("KAILU edit order failed:", error);
-    const message = error && error.message ? String(error.message) : "અજ્ઞાત સમસ્યા આવી.";
-    showTrackingMessage(messageElement, `ઓર્ડર સેવ થઈ શક્યો નથી: ${message}`);
+    const message = error && error.message ? String(error.message) : "An unexpected error occurred.";
+    showTrackingMessage(messageElement, `The order could not be saved: ${message}`);
   } finally {
     resetButton();
   }
@@ -3432,7 +3451,7 @@ function openCancelConfirmation(orderId) {
   const order = trackingOrders.find(item => item.orderId === orderId);
   const allowed = order && ["new", "order received", "order confirmed", "processing", "packed"].includes(String(order.status || "").toLowerCase()) && !String(order.awbId || "").trim();
   if (!allowed) {
-    showToast("Shipping શરૂ થયા પછી ઓર્ડર Cancel કરી શકાતો નથી.");
+    showToast("Orders cannot be cancelled after shipping has started.");
     return;
   }
   trackingCancelOrderId = orderId;
@@ -3467,24 +3486,24 @@ async function confirmOrderCancellation() {
   const reason = String(cancelOrderReason?.value || "").trim();
   const details = String(cancelOrderReasonDetails?.value || "").trim();
   if (!reason) {
-    showTrackingMessage(cancelOrderMessage, "કૃપા કરીને ઓર્ડર રદ કરવાનું કારણ પસંદ કરો.");
+    showTrackingMessage(cancelOrderMessage, "Please select a cancellation reason.");
     cancelOrderReason?.focus();
     return;
   }
-  if (reason === "બીજું કારણ" && details.length < 3) {
-    showTrackingMessage(cancelOrderMessage, "કૃપા કરીને ઓર્ડર રદ કરવાનું કારણ લખો.");
+  if (reason === "Other" && details.length < 3) {
+    showTrackingMessage(cancelOrderMessage, "Please enter the reason for cancellation.");
     cancelOrderReasonDetails?.focus();
     return;
   }
   if (details.length > 500) {
-    showTrackingMessage(cancelOrderMessage, "કારણ 500 અક્ષરથી ઓછું હોવું જોઈએ.");
+    showTrackingMessage(cancelOrderMessage, "The cancellation reason must be 500 characters or fewer.");
     cancelOrderReasonDetails?.focus();
     return;
   }
 
   confirmCancelOrderButton.disabled = true;
-  confirmCancelOrderButton.textContent = "રદ થઈ રહ્યું છે…";
-  showTrackingMessage(cancelOrderMessage, "તમારી વિનંતી સેવ થઈ રહી છે…", false);
+  confirmCancelOrderButton.textContent = "Cancelling...";
+  showTrackingMessage(cancelOrderMessage, "Your request is being saved...", false);
   try {
     const result = await trackingApiRequest("cancelOrder", {
       ...trackingIdentity,
@@ -3493,20 +3512,20 @@ async function confirmOrderCancellation() {
       cancelReasonDetails: details
     });
     if (!result?.ok) {
-      showTrackingMessage(cancelOrderMessage, result?.message || "ઓર્ડર રદ કરી શકાયો નથી.");
+      showTrackingMessage(cancelOrderMessage, result?.message || "The order could not be cancelled.");
       return;
     }
     const refreshed = await trackingApiRequest("getOrders", trackingIdentity);
     if (refreshed?.ok && Array.isArray(refreshed.orders)) trackingOrders = refreshed.orders;
     renderTrackingOrders();
     closeCancelConfirmation();
-    showToast("તમારો ઓર્ડર સફળતાપૂર્વક રદ થયો.");
+    showToast("Your order has been cancelled successfully.");
   } catch (error) {
     console.error("KAILU cancel order failed:", error);
-    showTrackingMessage(cancelOrderMessage, error?.message || "ઓર્ડર રદ કરી શકાયો નથી. ફરી પ્રયાસ કરો.");
+    showTrackingMessage(cancelOrderMessage, error?.message || "The order could not be cancelled. Please try again.");
   } finally {
     confirmCancelOrderButton.disabled = false;
-    confirmCancelOrderButton.textContent = "હા, ઓર્ડર રદ કરો";
+    confirmCancelOrderButton.textContent = "Yes, Cancel Order";
   }
 }
 
@@ -3522,19 +3541,19 @@ async function submitOrderFeedback(event) {
   const message = form.querySelector(".tracking-review-message");
   const button = form.querySelector('button[type="submit"]');
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-    showTrackingMessage(message, "કૃપા કરીને 1 થી 5 સ્ટારનું Rating પસંદ કરો.");
+    showTrackingMessage(message, "Please select a rating from 1 to 5 stars.");
     return;
   }
   if (feedback.length > 1000) {
-    showTrackingMessage(message, "Feedback 1000 અક્ષરથી ઓછો હોવો જોઈએ.");
+    showTrackingMessage(message, "Feedback must be 1,000 characters or fewer.");
     return;
   }
 
   if (button) {
     button.disabled = true;
-    button.textContent = "મોકલી રહ્યા છીએ…";
+    button.textContent = "Submitting...";
   }
-  showTrackingMessage(message, "તમારું Rating સેવ થઈ રહ્યું છે…", false);
+  showTrackingMessage(message, "Your rating is being saved...", false);
   try {
     const result = await trackingApiRequest("submitFeedback", {
       ...trackingIdentity,
@@ -3542,21 +3561,21 @@ async function submitOrderFeedback(event) {
       rating: String(rating),
       feedback
     });
-    if (!result?.ok) throw new Error(result?.message || "Rating સેવ થઈ શક્યું નથી.");
+    if (!result?.ok) throw new Error(result?.message || "The rating could not be saved.");
     const refreshed = await trackingApiRequest("getOrders", trackingIdentity);
     if (refreshed?.ok && Array.isArray(refreshed.orders)) {
       trackingOrders = refreshed.orders;
       renderTrackingOrders();
     } else {
-      showTrackingMessage(message, "Rating સેવ થયું છે. યાદી ફરી ખોલીને અપડેટ જુઓ.", false);
+      showTrackingMessage(message, "Your rating was saved. Reopen the order list to view the update.", false);
     }
-    showToast("તમારા Rating અને Feedback બદલ આભાર!");
+    showToast("Thank you for your rating and feedback!");
   } catch (error) {
     console.error("KAILU order feedback failed:", error);
-    showTrackingMessage(message, error?.message || "Rating સેવ થઈ શક્યું નથી. ફરી પ્રયાસ કરો.");
+    showTrackingMessage(message, error?.message || "The rating could not be saved. Please try again.");
     if (button) {
       button.disabled = false;
-      button.textContent = "Rating અને Feedback મોકલો";
+      button.textContent = "Submit Rating & Feedback";
     }
   }
 }
@@ -3622,7 +3641,7 @@ if (orderEditContent) {
   });
 }
 if (cancelOrderReason) cancelOrderReason.addEventListener("change", () => {
-  const isOther = cancelOrderReason.value === "બીજું કારણ";
+  const isOther = cancelOrderReason.value === "Other";
   if (cancelOrderReasonDetails) {
     cancelOrderReasonDetails.hidden = !isOther;
     cancelOrderReasonDetails.required = isOther;
