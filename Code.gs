@@ -20,9 +20,25 @@ function doGet(e) {
   const action = String(p.action || "");
   const verificationId = String(p.orderId || "").trim();
 
-  // Both transports are read-only. JSONP is the primary path; verifyFrame is a
-  // compatibility path for older mobile browsers that report script.onerror on
-  // the Apps Script redirect.
+  // Tracking POST results are fetched by an opaque, high-entropy request ID.
+  // No customer name, phone number or order data is placed in the URL.
+  if (action === "trackingResult") {
+    const requestId = String(p.requestId || "").trim();
+    const callback = String(p.callback || "");
+    if (!/^[A-Za-z0-9_-]{20,100}$/.test(requestId) || !/^kailuTrackingResult_[A-Za-z0-9_]+$/.test(callback)) {
+      return ContentService.createTextOutput("Invalid tracking result request.");
+    }
+    let payload = { ok: false, pending: true };
+    try {
+      const cached = CacheService.getScriptCache().get(trackingResultCacheKey_(requestId));
+      if (cached) payload = JSON.parse(cached);
+    } catch (trackingCacheError) {
+      console.error("Tracking result lookup failed:", trackingCacheError);
+    }
+    return trackingJsonpResponse_(callback, payload);
+  }
+
+  // Existing order verification and verifyFrame behavior are preserved.
   if ((action === "verify" || action === "verifyFrame") && verificationId) {
     const response = getOrderVerificationResult_(verificationId);
 
@@ -560,7 +576,30 @@ function doTrackingPost_(e) {
       try { lock.releaseLock(); } catch (_) {}
     }
   }
-  return trackingHtmlResponse_(result || { ok: false, message: "Tracking service is temporarily unavailable." }, requestId);
+  const finalResult = result || { ok: false, message: "Tracking service is temporarily unavailable." };
+  // Store the private POST result briefly. The browser reads it using JSONP
+  // and an unpredictable request ID, avoiding iframe postMessage redirect issues.
+  try {
+    CacheService.getScriptCache().put(trackingResultCacheKey_(requestId), JSON.stringify(finalResult), 180);
+  } catch (trackingCacheWriteError) {
+    console.error("Tracking result cache write failed:", trackingCacheWriteError);
+  }
+  return trackingHtmlResponse_(finalResult, requestId);
+}
+
+function trackingResultCacheKey_(requestId) {
+  return "KAILU_TRACKING_RESULT_" + String(requestId || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100);
+}
+
+function trackingJsonpResponse_(callback, payload) {
+  const safeJson = JSON.stringify(payload || { ok: false, pending: true })
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+  return ContentService.createTextOutput(callback + "(" + safeJson + ");")
+    .setMimeType(ContentService.MimeType.JAVASCRIPT);
 }
 
 function publicTrackingOrder_(order) {

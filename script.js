@@ -3,7 +3,7 @@
 // digits only. Example India: "919876543210" (no +, spaces, or hyphens).
 
 const WHATSAPP_NUMBER = "918160621151"; // Optional WhatsApp fallback
-const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzsGVi9Zw9p7tU2DyKLuOH8XYQazB5HOrGiuMR__NKslM-dOMdARYO37lUDHLxgipZq/exec" 
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyl59Am03u9_9TH9rbxi67_8jXgHd6HpR0O6Vp_NLEK2n7ur6IbhTeWshBBjyzjipS9/exec" 
 //"https://script.google.com/macros/s/AKfycbyIyoGbUmWSd3I164G45QWCnyz4FQcQiYgH5LMTnVYMg5DoH9dMh-6EljOoo4WqLmXSPw/exec";
 const CURRENCY = "INR";
 
@@ -2959,8 +2959,15 @@ let trackingActiveEditOrderId = "";
 let trackingRequestSequence = 0;
 
 function trackingRequestId() {
-  trackingRequestSequence += 1;
-  return `kc-track-${Date.now()}-${trackingRequestSequence}-${Math.random().toString(36).slice(2, 8)}`;
+  // Use a high-entropy opaque ID. Customer name/mobile never appear in the URL.
+  const bytes = new Uint8Array(16);
+  if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let index = 0; index < bytes.length; index += 1) bytes[index] = Math.floor(Math.random() * 256);
+  }
+  const token = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  return `kc-track-${token}`;
 }
 
 function trackingApiRequest(action, values = {}) {
@@ -2973,25 +2980,78 @@ function trackingApiRequest(action, values = {}) {
     frame.tabIndex = -1;
     frame.style.cssText = "position:absolute;width:1px;height:1px;left:-10000px;top:-10000px;border:0;opacity:0;pointer-events:none";
 
+    let finished = false;
+    let pollTimer = 0;
+    let timeoutId = 0;
+    const activeScripts = new Set();
+    const cleanupScript = (script, callbackName, callbackTimeout) => {
+      window.clearTimeout(callbackTimeout);
+      activeScripts.delete(script);
+      try { script.remove(); } catch (_) {}
+      try { delete window[callbackName]; } catch (_) { window[callbackName] = undefined; }
+    };
     const finish = payload => {
-      window.removeEventListener("message", onMessage);
+      if (finished) return;
+      finished = true;
       window.clearTimeout(timeoutId);
+      window.clearTimeout(pollTimer);
+      activeScripts.forEach(script => { try { script.remove(); } catch (_) {} });
+      activeScripts.clear();
       try { frame.remove(); } catch (_) {}
+      try { form.remove(); } catch (_) {}
       resolve(payload || { ok: false, message: "ઓર્ડર ટ્રેકિંગ સેવા હાલમાં ઉપલબ્ધ નથી. કૃપા કરીને ફરી પ્રયાસ કરો." });
     };
-    const onMessage = event => {
-      if (event.source !== frame.contentWindow) return;
-      const host = String(event.origin || "").replace(/^https?:\/\//, "").split("/")[0].toLowerCase();
-      const trustedOrigin = host === "script.google.com" || host.endsWith(".googleusercontent.com");
-      if (!trustedOrigin) return;
-      const message = event.data;
-      if (!message || message.type !== "KAILU_TRACKING_RESPONSE" || message.requestId !== requestId) return;
-      finish(message.payload);
+
+    // Read the POST result through JSONP polling. Apps Script redirects POST
+    // responses to googleusercontent.com; polling avoids relying on iframe
+    // postMessage behavior across that redirect on mobile/in-app browsers.
+    let attempts = 0;
+    const pollTrackingResult = () => {
+      if (finished) return;
+      attempts += 1;
+      const callbackName = `kailuTrackingResult_${Date.now()}_${attempts}_${Math.random().toString(36).slice(2, 8)}`;
+      const resultScript = document.createElement("script");
+      let callbackHandled = false;
+      let callbackTimeout = 0;
+      const retry = () => {
+        if (callbackHandled || finished) return;
+        callbackHandled = true;
+        cleanupScript(resultScript, callbackName, callbackTimeout);
+        pollTimer = window.setTimeout(pollTrackingResult, 900);
+      };
+      window[callbackName] = payload => {
+        if (callbackHandled || finished) return;
+        callbackHandled = true;
+        cleanupScript(resultScript, callbackName, callbackTimeout);
+        if (payload && payload.pending === true) {
+          pollTimer = window.setTimeout(pollTrackingResult, 850);
+        } else {
+          finish(payload);
+        }
+      };
+      resultScript.onerror = retry;
+      resultScript.onload = () => {
+        // If an older deployment returns the generic endpoint text instead of
+        // the JSONP callback, retry and eventually show a deployment-specific error.
+        window.setTimeout(() => {
+          if (!callbackHandled && !finished) retry();
+        }, 250);
+      };
+      callbackTimeout = window.setTimeout(retry, 5500);
+      activeScripts.add(resultScript);
+      const query = new URLSearchParams({
+        action: "trackingResult",
+        requestId,
+        callback: callbackName,
+        _: String(Date.now())
+      });
+      resultScript.src = `${GOOGLE_SCRIPT_URL}?${query.toString()}`;
+      document.head.appendChild(resultScript);
     };
-    window.addEventListener("message", onMessage);
-    const timeoutId = window.setTimeout(() => finish({
+
+    timeoutId = window.setTimeout(() => finish({
       ok: false,
-      message: "ઓર્ડર ટ્રેકિંગ સેવા હાલમાં ઉપલબ્ધ નથી. Google Apps Script Deployment તપાસો અને ફરી પ્રયાસ કરો."
+      message: "Google Apps Script તરફથી Tracking પરિણામ મળ્યું નથી. Code.gs ને Save કરીને Web App માં New version Deploy કરો અને GOOGLE_SCRIPT_URL એ જ Deployment URL છે તેની ખાતરી કરો."
     }), 30000);
 
     const form = document.createElement("form");
@@ -3013,6 +3073,7 @@ function trackingApiRequest(action, values = {}) {
     document.body.appendChild(form);
     try {
       form.submit();
+      pollTimer = window.setTimeout(pollTrackingResult, 900);
     } catch (error) {
       finish({ ok: false, message: "Tracking request મોકલી શકાયો નથી. Internet connection તપાસો." });
     }
