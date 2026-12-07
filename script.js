@@ -3,7 +3,7 @@
 // digits only. Example India: "919876543210" (no +, spaces, or hyphens).
 
 const WHATSAPP_NUMBER = "918160621151"; // Optional WhatsApp fallback
-const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxn7Tdoxm1SIXyCW_IJwglKAgIhRExw4Q_brZ1aBLH0W0nxFXTnZ9pM4y4TFpKtbQFo/exec" 
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_JTtpexuDUouddP2nfpKI9raCxQ5U8OBsAkLAvgWMBNhr6PvEU_-RpVSGwiU3PY_H/exec" 
 //"https://script.google.com/macros/s/AKfycbyIyoGbUmWSd3I164G45QWCnyz4FQcQiYgH5LMTnVYMg5DoH9dMh-6EljOoo4WqLmXSPw/exec";
 const CURRENCY = "INR";
 
@@ -3345,7 +3345,12 @@ async function confirmOrderCancellation() {
   showToast("તમારો ઓર્ડર સફળતાપૂર્વક રદ થયો.");
 }
 
-if (myOrdersShortcut) myOrdersShortcut.addEventListener("click", openMyOrders);
+if (myOrdersShortcut) {
+  // Mark the primary handler so the post-script compatibility bridge in
+  // index.html can avoid attaching a duplicate listener.
+  myOrdersShortcut.dataset.kailuTrackingBound = "true";
+  myOrdersShortcut.addEventListener("click", openMyOrders);
+}
 if (closeMyOrdersButton) closeMyOrdersButton.addEventListener("click", closeMyOrders);
 if (myOrdersModal) myOrdersModal.addEventListener("click", event => {
   const target = event.target instanceof Element ? event.target : event.target?.parentElement;

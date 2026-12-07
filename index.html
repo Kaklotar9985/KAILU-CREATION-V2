@@ -338,6 +338,70 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="pincode-serviceability.js"></script>
   <script src="products-data.js?v=20261029-video-icon-fix"></script>
-  <script src="script.js?v=20261207-customer-order-tracking"></script>
+  <script src="script.js?v=20261207-my-orders-click-fix-2"></script>
+  <script>
+  // My Orders click compatibility bridge. The normal listener is installed by
+  // script.js. This bridge covers a stale/partially loaded script without
+  // changing the ordinary checkout or order-submission code.
+  (function () {
+    "use strict";
+    var trigger = document.getElementById("myOrdersShortcut");
+    var modal = document.getElementById("myOrdersModal");
+    if (!trigger || !modal || trigger.dataset.kailuTrackingBound === "true") return;
+
+    trigger.addEventListener("click", function () {
+      if (!modal.hidden) return;
+      try {
+        if (typeof window.openMyOrders === "function") window.openMyOrders();
+      } catch (error) {
+        console.warn("KAILU: Primary My Orders handler was unavailable; using fallback.", error);
+      }
+      if (!modal.hidden) return;
+
+      // Last-resort display path: the modal remains usable even if the main
+      // script stopped before registering its My Orders click handler.
+      try {
+        var current = history.state && typeof history.state === "object" ? history.state : {};
+        if (current.kailuApp !== true || current.kailuUI !== "my-orders") {
+          history.pushState(Object.assign({}, current, {
+            kailuApp: true,
+            kailuUI: "my-orders",
+            kailuBase: false,
+            kailuExitGuard: false,
+            kailuUiToken: "kailu-my-orders-fallback-" + Date.now()
+          }), "", window.location.href);
+        }
+      } catch (historyError) {
+        console.warn("KAILU: My Orders fallback could not update browser history.", historyError);
+      }
+      modal.hidden = false;
+      document.body.classList.add("tracking-modal-open");
+      window.setTimeout(function () {
+        var nameInput = document.getElementById("trackingCustomerName");
+        if (nameInput) nameInput.focus({ preventScroll: true });
+      }, 30);
+    });
+
+    // Close fallback is only needed when the main tracking functions are absent.
+    if (typeof window.closeMyOrders !== "function") {
+      var close = function () {
+        modal.hidden = true;
+        document.body.classList.remove("tracking-modal-open");
+      };
+      var closeButton = document.getElementById("closeMyOrders");
+      if (closeButton) closeButton.addEventListener("click", close);
+      modal.addEventListener("click", function (event) {
+        var target = event.target instanceof Element ? event.target : event.target && event.target.parentElement;
+        if (target && target.closest("[data-close-my-orders]")) close();
+      });
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && !modal.hidden) close();
+      });
+      window.addEventListener("popstate", function () {
+        if (!modal.hidden) close();
+      });
+    }
+  })();
+  </script>
 </body>
 </html>
