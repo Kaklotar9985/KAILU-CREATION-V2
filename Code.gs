@@ -3,6 +3,10 @@ const SHEET_ID = "1ioCvrQBjfpWHc_zG2kNSR70HT1UANF_b7tDtQLlh4P8";
 // This is the TAB name at the bottom of the spreadsheet, not the spreadsheet file name.
 const SHEET_NAME = "Kailu Creation Orders Management";
 const ORDER_LEDGER_SHEET_NAME = "_KAILU_Order_Request_Log";
+const TRACKING_EXTRA_HEADERS_ = ["AWB ID", "Cancellation Date", "Last Updated"];
+const KAILU_DEFAULT_PRODUCTS_URL_ = "https://kailucreation.in/products-data.js";
+const KAILU_DEFAULT_PINCODE_URL_ = "https://kailucreation.in/pincode-serviceability.js";
+const KAILU_GENERIC_VERIFY_ERROR_ = "તમારી વિગતો મેચ થતી નથી. કૃપા કરીને નામ અને મોબાઇલ નંબર ફરીથી તપાસો.";
 
 // Required order layout: A:R (18 columns), in the exact order supplied.
 const HEADERS = [
@@ -104,37 +108,30 @@ function getOrderVerificationResult_(orderId) {
   return response;
 }
 
-// Run this once manually after updating the script to migrate/prepare the existing tab.
-// Existing order rows are mapped by their header names and retained.
+// Run once after deployment. It only appends missing tracking headers; it never rewrites order rows.
 function setupOrdersSheet() {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
-  try {
-    const ss = SpreadsheetApp.openById(SHEET_ID);
-    let sheet = ss.getSheetByName(SHEET_NAME);
-    if (!sheet) {
-      const oldNamedTab = ss.getSheetByName("Orders");
-      if (oldNamedTab) {
-        sheet = oldNamedTab;
-        sheet.setName(SHEET_NAME);
-      } else {
-        sheet = ss.insertSheet(SHEET_NAME);
-      }
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  let sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) {
+    const oldNamedTab = ss.getSheetByName("Orders");
+    if (oldNamedTab) {
+      sheet = oldNamedTab;
+      sheet.setName(SHEET_NAME);
+    } else {
+      sheet = ss.insertSheet(SHEET_NAME);
     }
-    ensureOrderSchema_(sheet);
-    ensureOrderLedgerSheet_(ss);
-    return "Orders tab is ready. Existing rows and extra columns were preserved; missing fields were appended by header name.";
-  } finally {
-    lock.releaseLock();
   }
+  ensureOrderSchema_(sheet);
+  ensureOrderLedgerSheet_(ss);
+  return "Orders tab is ready. Existing columns and records were preserved; AWB ID, Cancellation Date and Last Updated are checked by header.";
 }
 
 function doPost(e) {
-  const requestPayload = getRequestPayload_(e);
-  const trackingAction = String(requestPayload.action || "").trim();
-  if (trackingAction) return handleTrackingApi_(requestPayload, trackingAction);
+  const incoming = (e && e.parameter) ? e.parameter : {};
+  if (String(incoming.action || "").trim()) return doTrackingPost_(e);
 
-  // Legacy order submission is intentionally kept as the default path.
+  // Backward-compatible legacy order submission: action-less POSTs still use
+  // the exact Order ID / idempotency / append flow that the storefront uses.
   const lock = LockService.getScriptLock();
   let lockAcquired = false;
   let orderIdForVerification = "";
@@ -219,7 +216,7 @@ function doPost(e) {
     }
     ensureOrderSchema_(sheet);
 
-    const rowFields = {
+    appendOrderRowByHeaders_(sheet, {
       "Timestamp": now,
       "Order ID": orderId,
       "Customer Name": safeCell_(p.customerName),
@@ -237,21 +234,9 @@ function doPost(e) {
       "State": safeCell_(p.state),
       "Payment Method": safeCell_(paymentMethod),
       "Total (INR)": total,
-      "Order Status": "New"
-    };
-
-    const savedRow = appendOrderRowByHeader_(sheet, rowFields);
-    // Formatting is helpful, but must not turn a successfully appended order into a false failure.
-    try {
-      const columns = getHeaderMap_(sheet);
-      ["Timestamp", "Mobile Number", "Pincode"].forEach(name => {
-        const col = headerColumn_(columns, name);
-        if (col) sheet.getRange(savedRow, col).setNumberFormat(name === "Timestamp" ? "dd/MM/yyyy HH:mm:ss" : "@");
-      });
-    } catch (formatError) {
-      console.error("Order row saved, but number formatting failed:", formatError);
-    }
-
+      "Order Status": "New",
+      "Last Updated": now
+    });
     // Cache idempotency only after appendRow completed, so verification means the row was saved.
     if (cacheKey) {
       const confirmed = { ok: true, orderId: orderId };
@@ -306,74 +291,34 @@ function doPost(e) {
 // Migrates rows by matching header names, so adding/reordering columns does not
 // shift old values into the wrong fields. Existing order history is retained.
 function ensureOrderSchema_(sheet) {
-  // Preserve every existing column and row. Never clear/rebuild a live Orders tab.
-  // Canonical fields are matched by header name/known aliases, and missing fields
-  // are appended to the right of all existing columns (including AWB/other data).
-  let lastCol = Math.max(sheet.getLastColumn(), 1);
-  let headers = sheet.getRange(1, 1, 1, lastCol).getDisplayValues()[0];
-  const hasAnyHeader = headers.some(value => String(value || "").trim());
-
-  if (!hasAnyHeader) {
+  // Non-destructive schema preparation. Never clear, migrate, reorder or rewrite
+  // existing order rows: unknown columns such as S=AWB ID must remain untouched.
+  if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
-    lastCol = HEADERS.length;
-    headers = HEADERS.slice();
-  } else {
-    const missing = HEADERS.filter(name => !headerColumnFromRow_(headers, name));
-    // AWB ID and cancellation time are optional additions, but when absent they
-    // are safely placed after all existing columns rather than shifting anything.
-    ["AWB ID", "Cancellation Date/Time"].forEach(name => {
-      if (!headerColumnFromRow_(headers, name) && !missing.some(item => normalizeHeader_(item) === normalizeHeader_(name))) {
-        missing.push(name);
-      }
-    });
-    if (missing.length) {
-      sheet.getRange(1, lastCol + 1, 1, missing.length).setValues([missing]);
-      headers = headers.concat(missing);
-    }
+  }
+
+  const currentLastCol = Math.max(sheet.getLastColumn(), HEADERS.length);
+  const currentHeaders = sheet.getRange(1, 1, 1, currentLastCol).getDisplayValues()[0];
+  const present = {};
+  currentHeaders.forEach((header, index) => {
+    const key = normalizeHeader_(header);
+    if (key && present[key] === undefined) present[key] = index + 1;
+  });
+
+  const requiredHeaders = HEADERS.concat(TRACKING_EXTRA_HEADERS_);
+  const missing = requiredHeaders.filter(header => present[normalizeHeader_(header)] === undefined);
+  if (missing.length) {
+    const appendAt = Math.max(sheet.getLastColumn(), HEADERS.length) + 1;
+    sheet.getRange(1, appendAt, 1, missing.length).setValues([missing]);
   }
 
   sheet.setFrozenRows(1);
-  try { sheet.getRange(1, 1, 1, sheet.getLastColumn()).setFontWeight("bold"); } catch (_) {}
-  return getHeaderMap_(sheet);
-}
-
-function headerAliases_() {
-  return {
-    "timestamp": ["timestamp", "order date", "date"],
-    "order id": ["order id", "order number", "order no"],
-    "customer name": ["customer name", "name", "full name"],
-    "email": ["email", "email address", "customer email", "customer email address", "e mail"],
-    "mobile number": ["mobile number", "customer mobile", "phone", "phone number", "mobile"],
-    "sku": ["sku", "product sku", "sku code", "item sku", "sku new column", "sku new colun"],
-    "items": ["items", "item", "product", "products", "order items"],
-    "size": ["size", "sizes", "product size"],
-    "qty": ["qty", "quantity", "total quantity", "order quantity", "qty new column", "qty new colun"],
-    "house no building": ["house no. / building", "house no. / building name", "house / building", "house building"],
-    "landmark": ["landmark", "nearby landmark"],
-    "road area colony": ["road / area / colony", "road name / area / colony", "road area", "address"],
-    "pincode": ["pincode", "pin code", "postal code", "zip code"],
-    "city": ["city", "district"],
-    "state": ["state", "state name"],
-    "payment method": ["payment method", "payment", "mode of payment"],
-    "total inr": ["total (inr)", "total", "total amount"],
-    "order status": ["order status", "status"],
-    "awb id": ["awb id", "awb", "tracking number", "waybill number"],
-    "cancellation date time": ["cancellation date/time", "cancellation date", "cancelled at"]
-  };
-}
-
-function headerColumnFromRow_(headers, name) {
-  const wanted = normalizeHeader_(name);
-  const aliases = headerAliases_()[wanted] || [name];
-  const wantedKeys = aliases.map(normalizeHeader_);
-  for (let i = 0; i < headers.length; i++) {
-    if (wantedKeys.indexOf(normalizeHeader_(headers[i])) >= 0) return i + 1;
-  }
-  return 0;
+  const finalLastCol = Math.max(sheet.getLastColumn(), HEADERS.length);
+  sheet.getRange(1, 1, 1, finalLastCol).setFontWeight("bold");
 }
 
 function getHeaderMap_(sheet) {
-  const lastCol = Math.max(sheet.getLastColumn(), 1);
+  const lastCol = Math.max(sheet.getLastColumn(), HEADERS.length);
   const headers = sheet.getRange(1, 1, 1, lastCol).getDisplayValues()[0];
   const map = {};
   headers.forEach((header, index) => {
@@ -383,28 +328,463 @@ function getHeaderMap_(sheet) {
   return map;
 }
 
-function headerColumn_(map, name) {
-  const key = normalizeHeader_(name);
-  if (map[key]) return map[key];
-  const aliases = headerAliases_()[key] || [];
-  for (const alias of aliases) {
-    const aliasColumn = map[normalizeHeader_(alias)];
-    if (aliasColumn) return aliasColumn;
+function getHeaderColumn_(map, header) {
+  const aliases = {
+    "mobile number": ["mobile number", "customer mobile", "phone", "phone number"],
+    "email": ["email", "email address", "customer email", "customer email address", "e mail"],
+    "sku": ["sku", "product sku", "sku code", "item sku"],
+    "items": ["items", "item", "product", "products", "order items"],
+    "size": ["size", "sizes", "product size"],
+    "qty": ["qty", "quantity", "total quantity", "order quantity"],
+    "house no building": ["house no. / building", "house no. / building name", "house / building", "house building"],
+    "road area colony": ["road / area / colony", "road name / area / colony", "road area", "address"],
+    "pincode": ["pincode", "pin code", "postal code", "zip code"],
+    "payment method": ["payment method", "payment", "mode of payment"],
+    "total inr": ["total (inr)", "total", "total amount"],
+    "order status": ["order status", "status"],
+    "awb id": ["awb id", "awb", "tracking number", "courier tracking number"],
+    "cancellation date": ["cancellation date", "cancelled at", "cancel date"],
+    "last updated": ["last updated", "updated at", "last modified"]
+  };
+  const key = normalizeHeader_(header);
+  if (map[key] !== undefined) return map[key];
+  const choices = aliases[key] || [];
+  for (const alias of choices) {
+    const column = map[normalizeHeader_(alias)];
+    if (column !== undefined) return column;
   }
   return 0;
 }
 
-function appendOrderRowByHeader_(sheet, fields) {
-  const headerMap = getHeaderMap_(sheet);
-  const lastCol = sheet.getLastColumn();
-  const row = Array(lastCol).fill("");
-  Object.keys(fields).forEach(name => {
-    const col = headerColumn_(headerMap, name);
-    if (col) row[col - 1] = fields[name];
+function appendOrderRowByHeaders_(sheet, record) {
+  ensureOrderSchema_(sheet);
+  const map = getHeaderMap_(sheet);
+  const lastCol = Math.max(sheet.getLastColumn(), HEADERS.length);
+  const row = new Array(lastCol).fill("");
+  Object.keys(record).forEach(header => {
+    const column = getHeaderColumn_(map, header);
+    if (column > 0) row[column - 1] = record[header];
   });
-  const targetRow = sheet.getLastRow() + 1;
-  sheet.getRange(targetRow, 1, 1, lastCol).setValues([row]);
-  return targetRow;
+  sheet.appendRow(row);
+  const savedRow = sheet.getLastRow();
+  const timestampColumn = getHeaderColumn_(map, "Timestamp");
+  const mobileColumn = getHeaderColumn_(map, "Mobile Number");
+  const pincodeColumn = getHeaderColumn_(map, "Pincode");
+  if (timestampColumn) sheet.getRange(savedRow, timestampColumn).setNumberFormat("dd/MM/yyyy HH:mm:ss");
+  if (mobileColumn) sheet.getRange(savedRow, mobileColumn).setNumberFormat("@");
+  if (pincodeColumn) sheet.getRange(savedRow, pincodeColumn).setNumberFormat("@");
+  return savedRow;
+}
+
+function normalizeCustomerName_(value) {
+  return String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function rowValueByHeader_(row, map, header) {
+  const column = getHeaderColumn_(map, header);
+  return column > 0 ? row[column - 1] : "";
+}
+
+function parseOrderItemsCell_(itemsText, skuText, sizeText, quantityText) {
+  const lines = String(itemsText || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const items = lines.map((line, index) => {
+    const parts = line.split(" | ").map(part => part.trim());
+    const valueAfter = prefix => {
+      const part = parts.find(value => value.toLowerCase().startsWith(prefix.toLowerCase()));
+      return part ? part.substring(prefix.length).trim() : "";
+    };
+    const item = {
+      itemId: index + 1,
+      productName: parts[0] || "Product",
+      sku: valueAfter("SKU "),
+      color: valueAfter("Color "),
+      size: valueAfter("Size "),
+      quantity: Number(valueAfter("Qty ")) || 1,
+      unitPrice: 0,
+      lineTotal: 0
+    };
+    const unitRaw = valueAfter("Unit ₹").replace(/,/g, "");
+    const totalRaw = valueAfter("Line Total ₹").replace(/,/g, "");
+    item.unitPrice = Number(unitRaw) || 0;
+    item.lineTotal = Number(totalRaw) || item.unitPrice * item.quantity;
+    return item;
+  });
+
+  if (items.length) return items;
+
+  const skus = String(skuText || "").split(/[,;\n]+/).map(value => value.trim()).filter(Boolean);
+  const sizes = String(sizeText || "").split(/[,;]+/).map(value => value.trim()).filter(Boolean);
+  const totalQty = Math.max(1, Number(quantityText) || 1);
+  return skus.map((sku, index) => ({
+    itemId: index + 1,
+    productName: sku.replace(/_[^_]+$/, "").replace(/_/g, " "),
+    sku,
+    color: "",
+    size: sizes[index] || (sku.match(/_(XS|S|M|L|XL|XXL|2XL|3XL|4XL|5XL)$/i) || [""])[0].replace(/^_/, ""),
+    quantity: skus.length === 1 ? totalQty : 1,
+    unitPrice: 0,
+    lineTotal: 0
+  }));
+}
+
+function buildTrackingOrder_(row, map, rowNumber) {
+  const rawItems = rowValueByHeader_(row, map, "Items");
+  const sku = rowValueByHeader_(row, map, "SKU");
+  const size = rowValueByHeader_(row, map, "Size");
+  const qty = rowValueByHeader_(row, map, "Qty");
+  return {
+    rowNumber: rowNumber,
+    orderId: String(rowValueByHeader_(row, map, "Order ID") || "").trim(),
+    orderDate: String(rowValueByHeader_(row, map, "Timestamp") || ""),
+    customerName: String(rowValueByHeader_(row, map, "Customer Name") || ""),
+    email: String(rowValueByHeader_(row, map, "Email") || ""),
+    mobileNumber: String(rowValueByHeader_(row, map, "Mobile Number") || ""),
+    sku: String(sku || ""),
+    items: parseOrderItemsCell_(rawItems, sku, size, qty),
+    size: String(size || ""),
+    quantity: Number(qty) || 0,
+    houseBuilding: String(rowValueByHeader_(row, map, "House No. / Building") || ""),
+    landmark: String(rowValueByHeader_(row, map, "Landmark") || ""),
+    roadArea: String(rowValueByHeader_(row, map, "Road / Area / Colony") || ""),
+    pincode: String(rowValueByHeader_(row, map, "Pincode") || ""),
+    city: String(rowValueByHeader_(row, map, "City") || ""),
+    state: String(rowValueByHeader_(row, map, "State") || ""),
+    paymentMethod: String(rowValueByHeader_(row, map, "Payment Method") || ""),
+    total: Number(String(rowValueByHeader_(row, map, "Total (INR)") || "0").replace(/,/g, "")) || 0,
+    status: String(rowValueByHeader_(row, map, "Order Status") || "").trim(),
+    awbId: String(rowValueByHeader_(row, map, "AWB ID") || "").trim(),
+    cancellationDate: String(rowValueByHeader_(row, map, "Cancellation Date") || ""),
+    lastUpdated: String(rowValueByHeader_(row, map, "Last Updated") || "")
+  };
+}
+
+function getVerifiedCustomerRows_(sheet, customerName, mobileNumber) {
+  const normalizedName = normalizeCustomerName_(customerName);
+  const mobile = String(mobileNumber || "").trim();
+  if (!normalizedName || !/^[6-9]\d{9}$/.test(mobile)) throw new Error(KAILU_GENERIC_VERIFY_ERROR_);
+
+  const cache = CacheService.getScriptCache();
+  const digest = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, mobile)).replace(/=+$/g, "").slice(0, 36);
+  const rateKey = "KAILU_TRACK_RATE_" + digest;
+  const failedCount = Number(cache.get(rateKey) || 0);
+  if (failedCount >= 10) throw new Error("Too many attempts. Please try again later.");
+
+  const values = sheet.getDataRange().getDisplayValues();
+  const map = getHeaderMap_(sheet);
+  const nameColumn = getHeaderColumn_(map, "Customer Name");
+  const mobileColumn = getHeaderColumn_(map, "Mobile Number");
+  if (!nameColumn || !mobileColumn) throw new Error("Order tracking is not configured for this Sheet.");
+
+  const matches = [];
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    const rowName = normalizeCustomerName_(row[nameColumn - 1]);
+    const rowMobile = String(row[mobileColumn - 1] || "").replace(/\s+/g, "");
+    if (rowName === normalizedName && rowMobile === mobile) {
+      const order = buildTrackingOrder_(row, map, i + 1);
+      if (order.orderId) matches.push(order);
+    }
+  }
+
+  if (!matches.length) {
+    cache.put(rateKey, String(failedCount + 1), 900);
+    throw new Error(KAILU_GENERIC_VERIFY_ERROR_);
+  }
+  cache.remove(rateKey);
+  matches.sort((a, b) => b.rowNumber - a.rowNumber);
+  return matches;
+}
+
+function findCustomerOrderById_(orders, orderId) {
+  const id = String(orderId || "").trim();
+  if (!/^KC-\d{8}-\d{6}-[A-F0-9]{6}$/.test(id)) return null;
+  return orders.find(order => order.orderId === id) || null;
+}
+
+function orderCanBeChanged_(order) {
+  const allowed = ["new", "order received", "order confirmed", "processing", "packed"];
+  return allowed.indexOf(String(order.status || "").trim().toLowerCase()) !== -1 && !String(order.awbId || "").trim();
+}
+
+function doTrackingPost_(e) {
+  const p = (e && e.parameter) ? e.parameter : {};
+  const action = String(p.action || "").trim();
+  const requestId = String(p.requestId || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100);
+  let result;
+  let lock = null;
+  let lockAcquired = false;
+  try {
+    if (!requestId) throw new Error("Invalid tracking request. Please reload the page.");
+
+    if (action === "updateOrderStatus") {
+      const expectedToken = PropertiesService.getScriptProperties().getProperty("KAILU_ADMIN_TOKEN") || "";
+      if (!expectedToken || !p.adminToken || String(p.adminToken) !== expectedToken) throw new Error("Admin authorization failed.");
+      lock = LockService.getScriptLock();
+      lock.waitLock(15000);
+      lockAcquired = true;
+      result = adminUpdateOrderStatus_(p);
+    } else {
+      if (["trackVerify", "getOrders", "getOrderDetails", "editOrder", "cancelOrder", "checkUpdateSuccess"].indexOf(action) < 0) {
+        throw new Error("Unknown tracking action.");
+      }
+      if (action === "editOrder" || action === "cancelOrder") {
+        lock = LockService.getScriptLock();
+        lock.waitLock(15000);
+        lockAcquired = true;
+      }
+      const ss = SpreadsheetApp.openById(SHEET_ID);
+      const sheet = ss.getSheetByName(SHEET_NAME);
+      if (!sheet || sheet.getLastRow() < 2) throw new Error(KAILU_GENERIC_VERIFY_ERROR_);
+      ensureOrderSchema_(sheet);
+      const orders = getVerifiedCustomerRows_(sheet, p.customerName, p.mobileNumber);
+
+      if (action === "trackVerify" || action === "getOrders") {
+        result = { ok: true, orders: orders.map(order => publicTrackingOrder_(order)) };
+      } else {
+        const order = findCustomerOrderById_(orders, p.orderId);
+        if (!order) throw new Error(KAILU_GENERIC_VERIFY_ERROR_);
+        if (action === "getOrderDetails" || action === "checkUpdateSuccess") {
+          result = { ok: true, order: publicTrackingOrder_(order) };
+        } else if (action === "editOrder") {
+          result = editCustomerOrder_(ss, sheet, orders, order, p);
+        } else if (action === "cancelOrder") {
+          result = cancelCustomerOrder_(sheet, order);
+        }
+      }
+    }
+  } catch (error) {
+    console.error("KAILU tracking request failed:", error);
+    result = { ok: false, message: String(error && error.message ? error.message : "Tracking service is temporarily unavailable.") };
+  } finally {
+    if (lockAcquired && lock) {
+      try { lock.releaseLock(); } catch (_) {}
+    }
+  }
+  return trackingHtmlResponse_(result || { ok: false, message: "Tracking service is temporarily unavailable." }, requestId);
+}
+
+function publicTrackingOrder_(order) {
+  return {
+    orderId: order.orderId,
+    orderDate: order.orderDate,
+    customerName: order.customerName,
+    mobileNumber: order.mobileNumber,
+    email: order.email,
+    items: order.items,
+    sku: order.sku,
+    size: order.size,
+    quantity: order.quantity,
+    houseBuilding: order.houseBuilding,
+    landmark: order.landmark,
+    roadArea: order.roadArea,
+    pincode: order.pincode,
+    city: order.city,
+    state: order.state,
+    paymentMethod: order.paymentMethod,
+    total: order.total,
+    status: order.status,
+    awbId: order.awbId,
+    cancellationDate: order.cancellationDate,
+    lastUpdated: order.lastUpdated
+  };
+}
+
+function trackingHtmlResponse_(payload, requestId) {
+  const message = { type: "KAILU_TRACKING_RESPONSE", requestId: requestId, payload: payload };
+  const json = JSON.stringify(message)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+  const html = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><script>(function(){var m=" + json + ";try{if(window.parent&&window.parent!==window){window.parent.postMessage(m,\"*\");}}catch(e){}})();<\/script></body></html>";
+  return HtmlService.createHtmlOutput(html).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function editCustomerOrder_(ss, sheet, customerOrders, order, p) {
+  if (!orderCanBeChanged_(order)) throw new Error("This order can no longer be edited because shipping has started or an AWB ID is assigned.");
+  const customerName = String(p.newCustomerName || p.customerName || "").trim().replace(/\s+/g, " ");
+  const mobileNumber = String(p.newMobileNumber || p.mobileNumber || "").trim();
+  if (!customerName || customerName.length > 100 || !/^[6-9]\d{9}$/.test(mobileNumber)) throw new Error("Please enter a valid customer name and 10-digit mobile number.");
+
+  const houseBuilding = String(p.houseBuilding || "").trim();
+  const landmark = String(p.landmark || "").trim();
+  const roadArea = String(p.roadArea || "").trim();
+  const pincode = String(p.pincode || "").trim();
+  if (!houseBuilding || !roadArea || !/^\d{6}$/.test(pincode)) throw new Error("Please complete the required delivery address fields.");
+  const pin = getTrustedPincodeRecord_(pincode);
+  if (!pin || pin.cod !== true) throw new Error("This PIN code is not available for Cash on Delivery service.");
+
+  let requestedItems;
+  try { requestedItems = JSON.parse(String(p.items || "[]")); }
+  catch (_) { throw new Error("Order items could not be read. Please try again."); }
+  if (!Array.isArray(requestedItems) || !requestedItems.length || requestedItems.length > 20) throw new Error("Invalid order items.");
+  const catalog = getTrustedProducts_();
+  const pricedItems = requestedItems.map(item => {
+    const sku = String(item.sku || "").trim();
+    const size = String(item.size || "").trim().toUpperCase();
+    const quantity = Number(item.quantity);
+    if (!sku || !size || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) throw new Error("Invalid item size or quantity.");
+    const baseSku = sku.replace(/_(XS|S|M|L|XL|XXL|2XL|3XL|4XL|5XL)$/i, "");
+    const product = catalog.find(entry => String(entry.baseSku || "").trim() === baseSku || (Array.isArray(entry.variants) && entry.variants.some(variant => String(variant.sku || "").trim() === sku)));
+    if (!product || !Array.isArray(product.variants)) throw new Error("A product in this order is no longer available for editing.");
+    const variant = product.variants.find(entry => String(entry.size || "").trim().toUpperCase() === size);
+    if (!variant) throw new Error("The selected size is not available for this product.");
+    const unitPrice = Number(variant.price);
+    if (!Number.isFinite(unitPrice) || unitPrice <= 0) throw new Error("The current product price could not be verified.");
+    const itemSku = String(variant.sku || (baseSku + "_" + size)).trim();
+    return {
+      productName: String(product.name || product.shortName || "Product"),
+      sku: itemSku,
+      color: String(product.color || ""),
+      size: size,
+      quantity: quantity,
+      unitPrice: unitPrice,
+      lineTotal: unitPrice * quantity
+    };
+  });
+
+  // Do not let a changed identity collide with another customer's existing pair.
+  const verifiedRows = {};
+  customerOrders.forEach(customerOrder => { verifiedRows[customerOrder.rowNumber] = true; });
+  const sheetValues = sheet.getDataRange().getDisplayValues();
+  const customerNameColumn = getHeaderColumn_(getHeaderMap_(sheet), "Customer Name");
+  const mobileNumberColumn = getHeaderColumn_(getHeaderMap_(sheet), "Mobile Number");
+  for (let rowIndex = 1; rowIndex < sheetValues.length; rowIndex++) {
+    if (verifiedRows[rowIndex + 1]) continue;
+    const existingName = normalizeCustomerName_(sheetValues[rowIndex][customerNameColumn - 1]);
+    const existingMobile = String(sheetValues[rowIndex][mobileNumberColumn - 1] || "").replace(/\s+/g, "");
+    if (existingName === normalizeCustomerName_(customerName) && existingMobile === mobileNumber) {
+      throw new Error("These customer details are already linked to another order record. Please contact the store for help.");
+    }
+  }
+
+  const total = pricedItems.reduce((sum, item) => sum + item.lineTotal, 0);
+  const skuSummary = Array.from(new Set(pricedItems.map(item => item.sku))).join(", ");
+  const itemSummary = pricedItems.map(item => `${item.productName} | SKU ${item.sku} | Color ${item.color || "-"} | Size ${item.size} | Qty ${item.quantity} | Unit ₹${item.unitPrice} | Line Total ₹${item.lineTotal}`).join("\n");
+  const qty = pricedItems.reduce((sum, item) => sum + item.quantity, 0);
+  const sizeSummary = Array.from(new Set(pricedItems.map(item => item.size))).join(", ");
+  const map = getHeaderMap_(sheet);
+
+  // Customer Name + Mobile Number identify the customer. When either changes,
+  // update those identity columns on every row in the verified old identity group.
+  customerOrders.forEach(customerOrder => {
+    const nameColumn = getHeaderColumn_(map, "Customer Name");
+    const mobileColumn = getHeaderColumn_(map, "Mobile Number");
+    if (nameColumn) sheet.getRange(customerOrder.rowNumber, nameColumn).setValue(safeCell_(customerName));
+    if (mobileColumn) sheet.getRange(customerOrder.rowNumber, mobileColumn).setNumberFormat("@").setValue(mobileNumber);
+  });
+
+  const updates = {
+    "SKU": safeCell_(skuSummary),
+    "Items": safeCell_(itemSummary),
+    "Size": safeCell_(sizeSummary),
+    "Qty": qty,
+    "House No. / Building": safeCell_(houseBuilding),
+    "Landmark": safeCell_(landmark),
+    "Road / Area / Colony": safeCell_(roadArea),
+    "Pincode": pincode,
+    "City": safeCell_(pin.district),
+    "State": safeCell_(pin.state),
+    "Total (INR)": total,
+    "Last Updated": new Date()
+  };
+  Object.keys(updates).forEach(header => {
+    const column = getHeaderColumn_(map, header);
+    if (column) sheet.getRange(order.rowNumber, column).setValue(updates[header]);
+  });
+  const pincodeColumn = getHeaderColumn_(map, "Pincode");
+  if (pincodeColumn) sheet.getRange(order.rowNumber, pincodeColumn).setNumberFormat("@");
+  return { ok: true, message: "Order updated successfully.", orderId: order.orderId };
+}
+
+function cancelCustomerOrder_(sheet, order) {
+  if (!orderCanBeChanged_(order)) throw new Error("This order can no longer be cancelled because shipping has started or it is already closed.");
+  const map = getHeaderMap_(sheet);
+  const statusColumn = getHeaderColumn_(map, "Order Status");
+  const cancelColumn = getHeaderColumn_(map, "Cancellation Date");
+  const updatedColumn = getHeaderColumn_(map, "Last Updated");
+  const now = new Date();
+  if (!statusColumn || !cancelColumn) throw new Error("Cancellation fields are not configured in the Sheet.");
+  sheet.getRange(order.rowNumber, statusColumn).setValue("Cancelled");
+  sheet.getRange(order.rowNumber, cancelColumn).setValue(now).setNumberFormat("dd/MM/yyyy HH:mm:ss");
+  if (updatedColumn) sheet.getRange(order.rowNumber, updatedColumn).setValue(now).setNumberFormat("dd/MM/yyyy HH:mm:ss");
+  return { ok: true, message: "Order cancelled successfully.", orderId: order.orderId, status: "Cancelled" };
+}
+
+function adminUpdateOrderStatus_(p) {
+  const orderId = String(p.orderId || "").trim();
+  const status = String(p.status || "").trim();
+  const allowed = ["New", "Order Received", "Order Confirmed", "Processing", "Packed", "Shipping", "Shipped", "Out for Delivery", "Delivered", "Cancelled"];
+  if (!/^KC-\d{8}-\d{6}-[A-F0-9]{6}$/.test(orderId) || allowed.indexOf(status) < 0) throw new Error("Invalid order ID or status.");
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  const sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet || sheet.getLastRow() < 2) throw new Error("Order not found.");
+  ensureOrderSchema_(sheet);
+  const map = getHeaderMap_(sheet);
+  const orderIdColumn = getHeaderColumn_(map, "Order ID");
+  const match = sheet.getRange(2, orderIdColumn, sheet.getLastRow() - 1, 1).createTextFinder(orderId).matchEntireCell(true).findNext();
+  if (!match) throw new Error("Order not found.");
+  const row = match.getRow();
+  const statusColumn = getHeaderColumn_(map, "Order Status");
+  const awbColumn = getHeaderColumn_(map, "AWB ID");
+  const updatedColumn = getHeaderColumn_(map, "Last Updated");
+  const now = new Date();
+  sheet.getRange(row, statusColumn).setValue(status);
+  if (awbColumn && p.awbId !== undefined) sheet.getRange(row, awbColumn).setValue(safeCell_(p.awbId));
+  if (status === "Cancelled") {
+    const cancelledColumn = getHeaderColumn_(map, "Cancellation Date");
+    if (cancelledColumn) sheet.getRange(row, cancelledColumn).setValue(now).setNumberFormat("dd/MM/yyyy HH:mm:ss");
+  }
+  if (updatedColumn) sheet.getRange(row, updatedColumn).setValue(now).setNumberFormat("dd/MM/yyyy HH:mm:ss");
+  return { ok: true, orderId: orderId, status: status };
+}
+
+function getTrustedProducts_() {
+  const props = PropertiesService.getScriptProperties();
+  const url = props.getProperty("KAILU_PRODUCTS_DATA_URL") || KAILU_DEFAULT_PRODUCTS_URL_;
+  const response = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+  if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) throw new Error("Trusted product catalogue could not be loaded. Please contact the store.");
+  const source = response.getContentText();
+  const start = source.indexOf("[", source.indexOf("products"));
+  const end = source.lastIndexOf("]");
+  if (start < 0 || end <= start) throw new Error("Trusted product catalogue has an invalid format.");
+  const products = JSON.parse(source.substring(start, end + 1));
+  if (!Array.isArray(products) || !products.length) throw new Error("Trusted product catalogue is empty.");
+  return products;
+}
+
+function getTrustedPincodeRecord_(pincode) {
+  const cache = CacheService.getScriptCache();
+  const cacheKey = "KAILU_PIN_" + String(pincode);
+  const cached = cache.get(cacheKey);
+  if (cached) {
+    try { return JSON.parse(cached); } catch (_) {}
+  }
+  const props = PropertiesService.getScriptProperties();
+  const url = props.getProperty("KAILU_PINCODE_DATA_URL") || KAILU_DEFAULT_PINCODE_URL_;
+  const response = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+  if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) throw new Error("PIN-code serviceability could not be verified. Please try again later.");
+  const source = response.getContentText();
+  const assignment = source.indexOf("window.KAILU_PINCODE_DATA");
+  const start = source.indexOf("{", assignment);
+  const end = source.lastIndexOf("}");
+  if (assignment < 0 || start < 0 || end <= start) throw new Error("PIN-code serviceability data has an invalid format.");
+  const data = JSON.parse(source.substring(start, end + 1));
+  const record = data[String(pincode)] || null;
+  if (record) {
+    try { cache.put(cacheKey, JSON.stringify(record), 21600); } catch (_) {}
+  }
+  return record;
+}
+
+// Run this once from the Apps Script editor to approve outbound fetch scopes
+// and verify that the public GitHub Pages catalogue + pincode files are reachable.
+function authorizeTrackingServices() {
+  const products = getTrustedProducts_();
+  const samplePincode = getTrustedPincodeRecord_("394130");
+  if (!samplePincode) throw new Error("Pincode source was reached, but sample PIN 394130 was not found. Check KAILU_PINCODE_DATA_URL.");
+  return "Tracking services authorized. Product records: " + products.length + "; sample PIN: " + samplePincode.district + ", " + samplePincode.state + ".";
 }
 
 // A separate hidden sheet stores idempotency keys without changing the public
@@ -449,8 +829,8 @@ function findSavedOrderRow_(orderId) {
   const ss = SpreadsheetApp.openById(SHEET_ID);
   const sheet = ss.getSheetByName(SHEET_NAME);
   if (!sheet || sheet.getLastRow() < 2) return null;
-  const orderIdColumn = headerColumn_(getHeaderMap_(sheet), "Order ID");
-  if (!orderIdColumn) return null;
+  const orderIdColumn = getHeaderColumn_(getHeaderMap_(sheet), "Order ID");
+  if (orderIdColumn < 1) return null;
 
   const match = sheet.getRange(2, orderIdColumn, sheet.getLastRow() - 1, 1)
     .createTextFinder(id).matchEntireCell(true).findNext();
@@ -503,697 +883,6 @@ function getItemSku_(item) {
 function getItemQty_(item) {
   const value = Number(item.quantity !== undefined ? item.quantity : (item.qty !== undefined ? item.qty : item.Qty));
   return Number.isFinite(value) && value > 0 ? value : 0;
-}
-
-
-// -----------------------------------------------------------------------------
-// CUSTOMER ORDER TRACKING API
-// New actions are routed here only when a POST body contains `action`.
-// Legacy order submissions without `action` continue through the original doPost.
-// -----------------------------------------------------------------------------
-const KAILU_TRACKING_GENERIC_ERROR_ = "તમારી વિગતો મેચ થતી નથી. કૃપા કરીને નામ અને મોબાઇલ નંબર ફરીથી તપાસો.";
-const KAILU_EDITABLE_STATUSES_ = ["new", "order received", "order confirmed", "processing", "packed"];
-const KAILU_ORDER_STATUSES_ = ["new", "order received", "order confirmed", "processing", "packed", "shipping", "shipped", "out for delivery", "delivered", "cancelled"];
-const KAILU_DEFAULT_CATALOG_URL_ = "https://kailucreation.in/products-data.js";
-const KAILU_DEFAULT_PINCODE_URL_ = "https://kailucreation.in/pincode-serviceability.js";
-
-function getRequestPayload_(e) {
-  const data = {};
-  if (e && e.parameter) Object.keys(e.parameter).forEach(key => data[key] = e.parameter[key]);
-  const postData = e && e.postData ? e.postData : null;
-  const contentType = String(postData && postData.type || "").toLowerCase();
-  const contents = String(postData && postData.contents || "");
-  if (contents && contentType.indexOf("application/json") >= 0) {
-    try {
-      const parsed = JSON.parse(contents);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        Object.keys(parsed).forEach(key => data[key] = parsed[key]);
-      }
-    } catch (error) {
-      data._invalidJson = true;
-    }
-  }
-  return data;
-}
-
-function handleTrackingApi_(request, action) {
-  try {
-    if (request._invalidJson) return output_({ ok: false, code: "INVALID_REQUEST", message: "Invalid request." });
-    switch (action) {
-      case "verifyCustomer":
-      case "getOrders":
-        return output_({ ok: true, orders: verifyAndGetCustomerOrders_(request) });
-      case "getOrderDetails":
-        return output_({ ok: true, order: verifyAndGetOrderDetails_(request) });
-      case "editOrder":
-        return output_(editCustomerOrder_(request));
-      case "cancelOrder":
-        return output_(cancelCustomerOrder_(request));
-      case "updateOrderStatus":
-        return output_(adminUpdateOrderStatus_(request.orderId, request.status, request.awbId, request.adminToken));
-      default:
-        return output_({ ok: false, code: "UNKNOWN_ACTION", message: "Unsupported tracking request." });
-    }
-  } catch (error) {
-    const code = String(error && error.trackingCode || "TRACKING_ERROR");
-    const message = String(error && error.message || "The request could not be completed.");
-    console.error("KAILU tracking API error:", code, message, error && error.stack);
-    return output_({ ok: false, code: code, message: message });
-  }
-}
-
-function normalizeCustomerName_(value) {
-  return String(value === undefined || value === null ? "" : value)
-    .normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase();
-}
-
-function normalizeMobile_(value) {
-  return String(value === undefined || value === null ? "" : value).replace(/\D/g, "");
-}
-
-function validateTrackingIdentityInput_(request) {
-  const customerName = String(request.customerName || request.name || "").normalize("NFKC").trim().replace(/\s+/g, " ");
-  const mobileNumber = String(request.mobileNumber || request.mobile || "").trim();
-  if (!customerName || !/^[6-9]\d{9}$/.test(mobileNumber)) {
-    const error = new Error(KAILU_TRACKING_GENERIC_ERROR_);
-    error.trackingCode = "IDENTITY_MISMATCH";
-    throw error;
-  }
-  return { customerName: customerName, normalizedName: normalizeCustomerName_(customerName), mobileNumber: mobileNumber };
-}
-
-function getOrdersSheetForTracking_() {
-  const ss = SpreadsheetApp.openById(SHEET_ID);
-  let sheet = ss.getSheetByName(SHEET_NAME);
-  if (!sheet) {
-    const error = new Error("Order records are temporarily unavailable.");
-    error.trackingCode = "SHEET_UNAVAILABLE";
-    throw error;
-  }
-  // This is deliberately read-only. Run setupOrdersSheet() once after deploying
-  // to append any optional columns; view requests must not mutate the sheet or
-  // race with the legacy order-submission writer.
-  const headerMap = getHeaderMap_(sheet);
-  if (!headerColumn_(headerMap, "Order ID") || !headerColumn_(headerMap, "Customer Name") || !headerColumn_(headerMap, "Mobile Number")) {
-    const error = new Error("Order records are temporarily unavailable. Run setupOrdersSheet() once in Apps Script.");
-    error.trackingCode = "SCHEMA_UNAVAILABLE";
-    throw error;
-  }
-  return sheet;
-}
-
-function getVerifiedCustomerRows_(request) {
-  const identity = validateTrackingIdentityInput_(request);
-  const sheet = getOrdersSheetForTracking_();
-  const headerMap = getHeaderMap_(sheet);
-  const nameCol = headerColumn_(headerMap, "Customer Name");
-  const mobileCol = headerColumn_(headerMap, "Mobile Number");
-  const orderIdCol = headerColumn_(headerMap, "Order ID");
-  if (!nameCol || !mobileCol || !orderIdCol) {
-    const error = new Error("Order records are temporarily unavailable.");
-    error.trackingCode = "SCHEMA_UNAVAILABLE";
-    throw error;
-  }
-
-  const lastRow = sheet.getLastRow();
-  if (lastRow < 2) {
-    recordTrackingVerificationFailure_(identity.mobileNumber);
-    const error = new Error(KAILU_TRACKING_GENERIC_ERROR_);
-    error.trackingCode = "IDENTITY_MISMATCH";
-    throw error;
-  }
-
-  const rows = sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).getValues();
-  const matchedRows = [];
-  rows.forEach((row, index) => {
-    const rowName = normalizeCustomerName_(row[nameCol - 1]);
-    const rowMobile = normalizeMobile_(row[mobileCol - 1]);
-    if (rowName === identity.normalizedName && rowMobile === identity.mobileNumber && String(row[orderIdCol - 1] || "").trim()) {
-      matchedRows.push({ rowNumber: index + 2, values: row });
-    }
-  });
-
-  if (!matchedRows.length) {
-    recordTrackingVerificationFailure_(identity.mobileNumber);
-    const error = new Error(KAILU_TRACKING_GENERIC_ERROR_);
-    error.trackingCode = "IDENTITY_MISMATCH";
-    throw error;
-  }
-  clearTrackingVerificationFailures_(identity.mobileNumber);
-  return { identity: identity, sheet: sheet, headerMap: headerMap, rows: matchedRows };
-}
-
-function recordTrackingVerificationFailure_(mobileNumber) {
-  const cache = CacheService.getScriptCache();
-  const bucket = Math.floor(Date.now() / (10 * 60 * 1000));
-  const key = "KC_TRACK_FAIL_" + digestKey_(String(mobileNumber) + "_" + bucket);
-  // Cache-only counter avoids acquiring ScriptLock while an Edit/Cancel
-  // transaction already holds it. A small concurrent over-count is acceptable
-  // for this protective throttle; the sheet mutation itself remains locked.
-  const count = Number(cache.get(key) || 0) + 1;
-  cache.put(key, String(count), 600);
-  if (count > 8) {
-    const error = new Error("ઘણી વખત ખોટી વિગતો દાખલ થઈ છે. કૃપા કરીને 10 મિનિટ પછી ફરી પ્રયાસ કરો.");
-    error.trackingCode = "RATE_LIMITED";
-    throw error;
-  }
-}
-
-function clearTrackingVerificationFailures_(mobileNumber) {
-  try {
-    const bucket = Math.floor(Date.now() / (10 * 60 * 1000));
-    CacheService.getScriptCache().remove("KC_TRACK_FAIL_" + digestKey_(String(mobileNumber) + "_" + bucket));
-  } catch (_) {}
-}
-
-function digestKey_(value) {
-  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(value));
-  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/g, "").slice(0, 38);
-}
-
-function getCellByHeader_(row, map, name) {
-  const column = headerColumn_(map, name);
-  return column ? row[column - 1] : "";
-}
-
-function dateForCustomer_(value) {
-  if (value instanceof Date && !isNaN(value.getTime())) {
-    return Utilities.formatDate(value, "Asia/Kolkata", "dd MMM yyyy, hh:mm a");
-  }
-  return String(value === undefined || value === null ? "" : value).trim();
-}
-
-function parseMoneyFromText_(value) {
-  const text = String(value === undefined || value === null ? "" : value).replace(/,/g, "");
-  const match = text.match(/-?\d+(?:\.\d+)?/);
-  return match ? Number(match[0]) : 0;
-}
-
-function parseOrderItems_(itemsText, orderRow, headerMap) {
-  const text = String(itemsText || "").trim();
-  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  const items = [];
-  lines.forEach(line => {
-    const parts = line.split("|").map(part => part.trim());
-    if (!parts.length) return;
-    const skuPart = parts.find(part => /^SKU\s*[: ]/i.test(part));
-    const sku = skuPart ? skuPart.replace(/^SKU\s*[: ]/i, "").trim() : "";
-    if (!sku) return;
-    const colorPart = parts.find(part => /^Color\s*[: ]/i.test(part));
-    const sizePart = parts.find(part => /^Size\s*[: ]/i.test(part));
-    const qtyPart = parts.find(part => /^Qty\s*[: ]/i.test(part));
-    const unitPart = parts.find(part => /^Unit\s*[: ]/i.test(part));
-    const linePart = parts.find(part => /^Line\s*Total\s*[: ]/i.test(part));
-    const quantity = qtyPart ? Math.max(1, Math.floor(parseMoneyFromText_(qtyPart))) : 1;
-    const unitPrice = unitPart ? parseMoneyFromText_(unitPart) : 0;
-    const lineTotal = linePart ? parseMoneyFromText_(linePart) : unitPrice * quantity;
-    items.push({
-      productName: parts[0] || "Product",
-      sku: sku,
-      color: colorPart ? colorPart.replace(/^Color\s*[: ]/i, "").trim() : "",
-      size: sizePart ? sizePart.replace(/^Size\s*[: ]/i, "").trim() : "",
-      quantity: quantity,
-      unitPrice: unitPrice,
-      lineTotal: lineTotal
-    });
-  });
-
-  if (!items.length) {
-    const skuText = String(getCellByHeader_(orderRow, headerMap, "SKU") || "").trim();
-    const skuList = skuText.split(/[,;\n]+/).map(value => value.trim()).filter(Boolean);
-    const sizeList = String(getCellByHeader_(orderRow, headerMap, "Size") || "").split(/[;,]+/).map(value => value.trim()).filter(Boolean);
-    const quantity = Math.max(1, Number(getCellByHeader_(orderRow, headerMap, "Qty")) || 1);
-    if (skuList.length) {
-      skuList.forEach((sku, index) => items.push({
-        productName: "Product",
-        sku: sku,
-        color: "",
-        size: sizeList[index] || sizeList[0] || "",
-        quantity: skuList.length === 1 ? quantity : 1,
-        unitPrice: 0,
-        lineTotal: 0
-      }));
-    }
-  }
-  return items;
-}
-
-function toCustomerOrder_(rowInfo, headerMap) {
-  const row = rowInfo.values;
-  const items = parseOrderItems_(getCellByHeader_(row, headerMap, "Items"), row, headerMap);
-  const total = Number(getCellByHeader_(row, headerMap, "Total (INR)")) || 0;
-  return {
-    orderId: String(getCellByHeader_(row, headerMap, "Order ID") || "").trim(),
-    orderDate: dateForCustomer_(getCellByHeader_(row, headerMap, "Timestamp")),
-    customerName: String(getCellByHeader_(row, headerMap, "Customer Name") || ""),
-    email: String(getCellByHeader_(row, headerMap, "Email") || ""),
-    mobileNumber: String(getCellByHeader_(row, headerMap, "Mobile Number") || ""),
-    sku: String(getCellByHeader_(row, headerMap, "SKU") || ""),
-    items: items,
-    size: String(getCellByHeader_(row, headerMap, "Size") || ""),
-    quantity: Number(getCellByHeader_(row, headerMap, "Qty")) || items.reduce((sum, item) => sum + item.quantity, 0),
-    houseBuilding: String(getCellByHeader_(row, headerMap, "House No. / Building") || ""),
-    landmark: String(getCellByHeader_(row, headerMap, "Landmark") || ""),
-    roadArea: String(getCellByHeader_(row, headerMap, "Road / Area / Colony") || ""),
-    pincode: String(getCellByHeader_(row, headerMap, "Pincode") || ""),
-    city: String(getCellByHeader_(row, headerMap, "City") || ""),
-    state: String(getCellByHeader_(row, headerMap, "State") || ""),
-    paymentMethod: String(getCellByHeader_(row, headerMap, "Payment Method") || ""),
-    total: total,
-    orderStatus: String(getCellByHeader_(row, headerMap, "Order Status") || "").trim(),
-    awbId: String(getCellByHeader_(row, headerMap, "AWB ID") || "").trim(),
-    cancellationDateTime: dateForCustomer_(getCellByHeader_(row, headerMap, "Cancellation Date/Time"))
-  };
-}
-
-function verifyAndGetCustomerOrders_(request) {
-  const verified = getVerifiedCustomerRows_(request);
-  const sortedRows = verified.rows.slice().sort((a, b) => {
-    const aValue = getCellByHeader_(a.values, verified.headerMap, "Timestamp");
-    const bValue = getCellByHeader_(b.values, verified.headerMap, "Timestamp");
-    const aTime = aValue instanceof Date ? aValue.getTime() : Date.parse(String(aValue || ""));
-    const bTime = bValue instanceof Date ? bValue.getTime() : Date.parse(String(bValue || ""));
-    return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0);
-  });
-  return sortedRows.map(rowInfo => toCustomerOrder_(rowInfo, verified.headerMap));
-}
-
-function verifyAndGetOrderDetails_(request) {
-  const verified = getVerifiedCustomerRows_(request);
-  const id = String(request.orderId || "").trim();
-  const rowInfo = verified.rows.find(info => String(getCellByHeader_(info.values, verified.headerMap, "Order ID") || "").trim() === id);
-  if (!rowInfo) {
-    const error = new Error(KAILU_TRACKING_GENERIC_ERROR_);
-    error.trackingCode = "IDENTITY_MISMATCH";
-    throw error;
-  }
-  return toCustomerOrder_(rowInfo, verified.headerMap);
-}
-
-function isCustomerEditableOrder_(row, map) {
-  const status = String(getCellByHeader_(row, map, "Order Status") || "").trim().toLowerCase();
-  const awb = String(getCellByHeader_(row, map, "AWB ID") || "").trim();
-  return KAILU_EDITABLE_STATUSES_.indexOf(status) >= 0 && !awb;
-}
-
-function findVerifiedOrderForMutation_(request) {
-  const verified = getVerifiedCustomerRows_(request);
-  const id = String(request.orderId || "").trim();
-  if (!id) {
-    const error = new Error("Order ID is missing.");
-    error.trackingCode = "INVALID_ORDER";
-    throw error;
-  }
-  const found = verified.rows.find(info => String(getCellByHeader_(info.values, verified.headerMap, "Order ID") || "").trim() === id);
-  if (!found) {
-    const error = new Error(KAILU_TRACKING_GENERIC_ERROR_);
-    error.trackingCode = "IDENTITY_MISMATCH";
-    throw error;
-  }
-  if (!isCustomerEditableOrder_(found.values, verified.headerMap)) {
-    const error = new Error("આ ઓર્ડર Shipping પ્રક્રિયા શરૂ થઈ ગઈ હોવાથી હવે Edit અથવા Cancel કરી શકાતો નથી.");
-    error.trackingCode = "ORDER_LOCKED";
-    throw error;
-  }
-  return { verified: verified, rowInfo: found };
-}
-
-function getCatalogLookup_() {
-  const cache = CacheService.getScriptCache();
-  const cached = cache.get("KC_TRACK_CATALOG_V1");
-  if (cached) {
-    try { return JSON.parse(cached); } catch (_) {}
-  }
-  const url = PropertiesService.getScriptProperties().getProperty("KAILU_CATALOG_DATA_URL") || KAILU_DEFAULT_CATALOG_URL_;
-  const response = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
-  if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) {
-    const error = new Error("Product catalogue could not be verified. Please try again later.");
-    error.trackingCode = "CATALOG_UNAVAILABLE";
-    throw error;
-  }
-  const source = response.getContentText();
-  const match = source.match(/(?:window\.)?products\s*=\s*(\[[\s\S]*\])\s*;?/);
-  if (!match) {
-    const error = new Error("Product catalogue format could not be verified.");
-    error.trackingCode = "CATALOG_UNAVAILABLE";
-    throw error;
-  }
-  let records;
-  try { records = JSON.parse(match[1]); }
-  catch (_) {
-    const error = new Error("Product catalogue data is invalid.");
-    error.trackingCode = "CATALOG_UNAVAILABLE";
-    throw error;
-  }
-  const lookup = {};
-  records.forEach(record => {
-    const baseSku = String(record.baseSku || "").trim();
-    if (!baseSku || !Array.isArray(record.variants)) return;
-    lookup[baseSku] = {
-      baseSku: baseSku,
-      name: String(record.name || baseSku),
-      color: String(record.color || ""),
-      variants: record.variants.reduce((map, variant) => {
-        const size = String(variant.size || "").trim().toUpperCase();
-        const sku = String(variant.sku || (baseSku + "_" + size)).trim();
-        if (size && sku) map[size] = { sku: sku, size: size, price: Number(variant.price) || 0, inventory: Number(variant.inventory) || 0 };
-        return map;
-      }, {})
-    };
-  });
-  const compact = JSON.stringify(lookup);
-  try { cache.put("KC_TRACK_CATALOG_V1", compact, 3600); } catch (_) {}
-  return lookup;
-}
-
-function findCatalogProductForSku_(catalog, sku) {
-  const value = String(sku || "").trim();
-  const base = Object.keys(catalog).sort((a, b) => b.length - a.length).find(key => value === key || value.indexOf(key + "_") === 0);
-  return base ? catalog[base] : null;
-}
-
-function loadPincodeRecord_(pincode) {
-  const pin = String(pincode || "").trim();
-  if (!/^\d{6}$/.test(pin)) return null;
-  const cache = CacheService.getScriptCache();
-  const cacheKey = "KC_TRACK_PIN_" + pin;
-  const cached = cache.get(cacheKey);
-  if (cached) {
-    try { return JSON.parse(cached); } catch (_) {}
-  }
-  const url = PropertiesService.getScriptProperties().getProperty("KAILU_PINCODE_DATA_URL") || KAILU_DEFAULT_PINCODE_URL_;
-  const response = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
-  if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) {
-    const error = new Error("PIN code serviceability could not be checked. Please try again later.");
-    error.trackingCode = "PINCODE_DATA_UNAVAILABLE";
-    throw error;
-  }
-  const source = response.getContentText();
-  const escapedPin = pin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = source.match(new RegExp("[\\\"']" + escapedPin + "[\\\"']\\s*:\\s*(\\{[^}]*\\})"));
-  if (!match) return null;
-  let record;
-  try { record = JSON.parse(match[1]); } catch (_) { return null; }
-  try { cache.put(cacheKey, JSON.stringify(record), 21600); } catch (_) {}
-  return record;
-}
-
-function editCustomerOrder_(request) {
-  const changes = request.changes && typeof request.changes === "object" ? request.changes : {};
-  // Authenticate before performing external fetches, then verify again under
-  // the write lock immediately before mutating the saved order row.
-  getVerifiedCustomerRows_(request);
-  const requestedPin = String(changes.pincode || "").trim();
-  // Fetch/cache remote catalogue and serviceability data before locking the
-  // shared order sheet, so a slow static-file request cannot block new checkout orders.
-  const pinRecordForEdit = loadPincodeRecord_(requestedPin);
-  const catalogForEdit = getCatalogLookup_();
-  const lock = LockService.getScriptLock();
-  let acquired = false;
-  try {
-    lock.waitLock(15000);
-    acquired = true;
-    const found = findVerifiedOrderForMutation_(request);
-    const sheet = found.verified.sheet;
-    const map = found.verified.headerMap;
-    const rowNumber = found.rowInfo.rowNumber;
-    const oldRow = found.rowInfo.values;
-
-    const customerName = String(changes.customerName || "").normalize("NFKC").trim().replace(/\s+/g, " ");
-    const mobileNumber = String(changes.mobileNumber || "").trim();
-    if (!customerName || !/^[6-9]\d{9}$/.test(mobileNumber)) {
-      const error = new Error("કૃપા કરીને માન્ય પૂરું નામ અને 10 અંકનો ભારતીય મોબાઇલ નંબર દાખલ કરો.");
-      error.trackingCode = "INVALID_CUSTOMER_DETAILS";
-      throw error;
-    }
-
-    const houseBuilding = String(changes.houseBuilding || "").trim();
-    const landmark = String(changes.landmark || "").trim();
-    const roadArea = String(changes.roadArea || "").trim();
-    const pincode = String(changes.pincode || "").trim();
-    if (!houseBuilding || !roadArea || !/^\d{6}$/.test(pincode)) {
-      const error = new Error("સરનામાની જરૂરી વિગતો અને 6 અંકનો PIN code ભરો.");
-      error.trackingCode = "INVALID_ADDRESS";
-      throw error;
-    }
-    const pinRecord = pinRecordForEdit;
-    if (!pinRecord || pinRecord.cod !== true || pincode !== requestedPin) {
-      const error = new Error("આ PIN code ઉપલબ્ધ Serviceability/COD યાદીમાં નથી. કૃપા કરીને બીજો PIN code તપાસો.");
-      error.trackingCode = "PINCODE_NOT_SERVICEABLE";
-      throw error;
-    }
-
-    const submittedItems = Array.isArray(changes.items) ? changes.items : [];
-    const oldItems = parseOrderItems_(getCellByHeader_(oldRow, map, "Items"), oldRow, map);
-    if (!submittedItems.length || submittedItems.length !== oldItems.length || submittedItems.length > 30) {
-      const error = new Error("ઓર્ડરની વસ્તુઓની યાદી માન્ય નથી.");
-      error.trackingCode = "INVALID_ITEMS";
-      throw error;
-    }
-
-    const catalog = catalogForEdit;
-    const newItems = [];
-    let preserveStoredTotal = false;
-    submittedItems.forEach((submitted, index) => {
-      const oldItem = oldItems[index];
-      const oldQuantity = Math.max(1, Number(oldItem.quantity) || 1);
-      const oldSize = String(oldItem.size || "").trim().toUpperCase();
-      const oldProduct = findCatalogProductForSku_(catalog, oldItem.sku);
-      const requestedSku = String(submitted.sku || oldItem.sku || "").trim();
-      const size = String(submitted.size || "").trim().toUpperCase();
-      const quantity = Number(submitted.quantity);
-      if (!Number.isInteger(quantity) || quantity < 1 || !Number.isSafeInteger(quantity)) {
-        const error = new Error("પ્રોડક્ટની Quantity માન્ય નથી.");
-        error.trackingCode = "INVALID_VARIANT";
-        throw error;
-      }
-
-      const requestedProduct = findCatalogProductForSku_(catalog, requestedSku);
-      if (oldProduct && (!requestedProduct || requestedProduct.baseSku !== oldProduct.baseSku)) {
-        const error = new Error("ઓર્ડરની પ્રોડક્ટ બદલી શકાતી નથી; માત્ર Size અને Quantity બદલી શકાય છે.");
-        error.trackingCode = "INVALID_PRODUCT";
-        throw error;
-      }
-
-      const variant = oldProduct ? oldProduct.variants[size] : null;
-      if (!oldProduct || !variant) {
-        // Historical SKUs can disappear from the current catalogue. In that
-        // case keep their original SKU/size, allow address/name edits and a
-        // quantity decrease, but never guess a new size, stock or price.
-        if (requestedSku !== oldItem.sku || size !== oldSize || quantity > oldQuantity) {
-          const error = new Error("આ જૂની પ્રોડક્ટ હાલમાં catalogue માં ઉપલબ્ધ નથી; તેની Size અથવા Quantity વધારી શકાતી નથી.");
-          error.trackingCode = "PRODUCT_UNAVAILABLE";
-          throw error;
-        }
-        const savedUnitPrice = Number(oldItem.unitPrice) || 0;
-        if (savedUnitPrice > 0) {
-          newItems.push({
-            productName: oldProduct ? (oldProduct.name || oldItem.productName) : oldItem.productName,
-            sku: oldItem.sku,
-            color: oldProduct ? (oldProduct.color || oldItem.color || "") : (oldItem.color || ""),
-            size: oldSize,
-            quantity: quantity,
-            unitPrice: savedUnitPrice,
-            lineTotal: savedUnitPrice * quantity
-          });
-        } else {
-          if (quantity !== oldQuantity) {
-            const error = new Error("આ જૂની પ્રોડક્ટની સાચી Unit Price ઉપલબ્ધ નથી; Quantity બદલી શકાતી નથી.");
-            error.trackingCode = "PRICE_UNAVAILABLE";
-            throw error;
-          }
-          preserveStoredTotal = true;
-          newItems.push({
-            productName: oldItem.productName,
-            sku: oldItem.sku,
-            color: oldItem.color,
-            size: oldSize,
-            quantity: oldQuantity,
-            unitPrice: 0,
-            lineTotal: Number(oldItem.lineTotal) || 0
-          });
-        }
-        return;
-      }
-
-      const inventory = Number(variant.inventory) || 0;
-      const sameSize = size === oldSize;
-      // An existing reserved size may now show zero stock; it may remain as-is
-      // or be reduced. A newly selected size / increased quantity must be in stock.
-      if ((inventory <= 0 && !sameSize) ||
-          (quantity > oldQuantity && quantity > inventory) ||
-          (!sameSize && quantity > inventory)) {
-        const error = new Error("પસંદ કરેલી Size માટે પૂરતો Stock ઉપલબ્ધ નથી.");
-        error.trackingCode = "INVALID_VARIANT";
-        throw error;
-      }
-
-      // Preserve the historical order price when the size is unchanged. If the
-      // customer selects another size, take that variant's price from the
-      // server-fetched catalogue; a price submitted by the browser is ignored.
-      const savedUnitPrice = Number(oldItem.unitPrice);
-      const unitPrice = sameSize && Number.isFinite(savedUnitPrice) && savedUnitPrice > 0
-        ? savedUnitPrice
-        : Number(variant.price);
-      if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
-        const error = new Error("ઓર્ડરની સાચી કિંમત verify થઈ શકતી નથી.");
-        error.trackingCode = "PRICE_UNAVAILABLE";
-        throw error;
-      }
-      newItems.push({
-        productName: oldProduct.name || oldItem.productName,
-        sku: variant.sku,
-        color: oldProduct.color || oldItem.color || "",
-        size: size,
-        quantity: quantity,
-        unitPrice: unitPrice,
-        lineTotal: unitPrice * quantity
-      });
-    });
-
-    if (preserveStoredTotal && newItems.some((item, index) =>
-      item.sku !== oldItems[index].sku || item.size !== String(oldItems[index].size || "").trim().toUpperCase() ||
-      item.quantity !== Math.max(1, Number(oldItems[index].quantity) || 1))) {
-      const error = new Error("આ જૂના ઓર્ડરની એક વસ્તુની Unit Price ઉપલબ્ધ નથી; માત્ર Customer અથવા Address વિગતો બદલી શકાય છે.");
-      error.trackingCode = "PRICE_UNAVAILABLE";
-      throw error;
-    }
-    const skuSummary = Array.from(new Set(newItems.map(item => item.sku))).join(", ");
-    const sizeSummary = newItems.map(item => item.size).join(", ");
-    const quantityTotal = newItems.reduce((sum, item) => sum + item.quantity, 0);
-    const total = preserveStoredTotal
-      ? (Number(getCellByHeader_(oldRow, map, "Total (INR)")) || newItems.reduce((sum, item) => sum + item.lineTotal, 0))
-      : newItems.reduce((sum, item) => sum + item.lineTotal, 0);
-    const itemSummary = newItems.map(item => `${item.productName} | SKU ${item.sku} | Color ${item.color || "-"} | Size ${item.size} | Qty ${item.quantity} | Unit ₹${item.unitPrice} | Line Total ₹${item.lineTotal}`).join("\n");
-
-    // Do not silently merge this customer's history into another customer's
-    // existing identity when the new name+mobile pair is already in use.
-    const newNormalizedName = normalizeCustomerName_(customerName);
-    const currentRowNumbers = new Set(found.verified.rows.map(info => info.rowNumber));
-    const lastRowForIdentityCheck = sheet.getLastRow();
-    if (lastRowForIdentityCheck >= 2) {
-      const allRowsForIdentityCheck = sheet.getRange(2, 1, lastRowForIdentityCheck - 1, sheet.getLastColumn()).getValues();
-      const hasIdentityConflict = allRowsForIdentityCheck.some((row, index) => {
-        const rowNumber = index + 2;
-        if (currentRowNumbers.has(rowNumber)) return false;
-        return normalizeCustomerName_(getCellByHeader_(row, map, "Customer Name")) === newNormalizedName &&
-          normalizeMobile_(getCellByHeader_(row, map, "Mobile Number")) === mobileNumber &&
-          String(getCellByHeader_(row, map, "Order ID") || "").trim();
-      });
-      if (hasIdentityConflict) {
-        const error = new Error("આ નામ અને મોબાઇલ નંબર બીજા Customer Record સાથે જોડાયેલા છે. કૃપા કરીને અલગ માન્ય વિગતો દાખલ કરો.");
-        error.trackingCode = "IDENTITY_CONFLICT";
-        throw error;
-      }
-    }
-
-    // Keep a customer's searchable identity consistent across every row that
-    // matched the old name+mobile pair, including their other orders.
-    const nameCol = headerColumn_(map, "Customer Name");
-    const mobileCol = headerColumn_(map, "Mobile Number");
-    found.verified.rows.forEach(info => {
-      sheet.getRange(info.rowNumber, nameCol).setValue(safeCell_(customerName));
-      sheet.getRange(info.rowNumber, mobileCol).setNumberFormat("@");
-      sheet.getRange(info.rowNumber, mobileCol).setValue(mobileNumber);
-    });
-
-    const fields = {
-      "SKU": safeCell_(skuSummary),
-      "Items": safeCell_(itemSummary),
-      "Size": safeCell_(sizeSummary),
-      "Qty": quantityTotal,
-      "House No. / Building": safeCell_(houseBuilding),
-      "Landmark": safeCell_(landmark),
-      "Road / Area / Colony": safeCell_(roadArea),
-      "Pincode": pincode,
-      "City": safeCell_(String(pinRecord.district || "")),
-      "State": safeCell_(String(pinRecord.state || "")),
-      "Total (INR)": total
-    };
-    Object.keys(fields).forEach(name => {
-      const col = headerColumn_(map, name);
-      if (!col) throw new Error("Missing order column: " + name);
-      if (name === "Pincode") sheet.getRange(rowNumber, col).setNumberFormat("@");
-      sheet.getRange(rowNumber, col).setValue(fields[name]);
-    });
-
-    const refreshed = sheet.getRange(rowNumber, 1, 1, sheet.getLastColumn()).getValues()[0];
-    return {
-      ok: true,
-      message: "તમારા ઓર્ડરની વિગતો સફળતાપૂર્વક અપડેટ થઈ ગઈ છે.",
-      customerName: customerName,
-      mobileNumber: mobileNumber,
-      order: toCustomerOrder_({ rowNumber: rowNumber, values: refreshed }, map)
-    };
-  } finally {
-    if (acquired) lock.releaseLock();
-  }
-}
-
-function cancelCustomerOrder_(request) {
-  const lock = LockService.getScriptLock();
-  let acquired = false;
-  try {
-    lock.waitLock(15000);
-    acquired = true;
-    const found = findVerifiedOrderForMutation_(request);
-    const map = found.verified.headerMap;
-    const rowNumber = found.rowInfo.rowNumber;
-    const statusCol = headerColumn_(map, "Order Status");
-    const cancelledCol = headerColumn_(map, "Cancellation Date/Time");
-    if (!statusCol || !cancelledCol) throw new Error("Cancellation fields are unavailable.");
-    // Re-read the row under lock so stale client data cannot cancel a shipped order.
-    const current = found.verified.sheet.getRange(rowNumber, 1, 1, found.verified.sheet.getLastColumn()).getValues()[0];
-    if (!isCustomerEditableOrder_(current, map)) {
-      const error = new Error("આ ઓર્ડર હવે Cancel કરી શકાતો નથી.");
-      error.trackingCode = "ORDER_LOCKED";
-      throw error;
-    }
-    const cancelledAt = new Date();
-    found.verified.sheet.getRange(rowNumber, statusCol).setValue("Cancelled");
-    found.verified.sheet.getRange(rowNumber, cancelledCol).setValue(cancelledAt);
-    try { found.verified.sheet.getRange(rowNumber, cancelledCol).setNumberFormat("dd/MM/yyyy HH:mm:ss"); } catch (_) {}
-    return {
-      ok: true,
-      message: "તમારો ઓર્ડર સફળતાપૂર્વક રદ કરવામાં આવ્યો છે.",
-      orderId: String(request.orderId || ""),
-      orderStatus: "Cancelled",
-      cancellationDateTime: dateForCustomer_(cancelledAt)
-    };
-  } finally {
-    if (acquired) lock.releaseLock();
-  }
-}
-
-function adminUpdateOrderStatus_(orderId, status, awbId, suppliedToken) {
-  const expectedToken = PropertiesService.getScriptProperties().getProperty("KAILU_ADMIN_API_TOKEN") || "";
-  if (!expectedToken || !suppliedToken || String(suppliedToken) !== expectedToken) {
-    return { ok: false, code: "ADMIN_UNAUTHORIZED", message: "Admin authorization is required." };
-  }
-  const normalizedStatus = String(status || "").trim().toLowerCase();
-  const canonical = KAILU_ORDER_STATUSES_.find(value => value === normalizedStatus);
-  if (!canonical || !String(orderId || "").trim()) return { ok: false, code: "INVALID_STATUS", message: "Invalid order status." };
-  const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
-  try {
-    const sheet = getOrdersSheetForTracking_();
-    const map = getHeaderMap_(sheet);
-    const idCol = headerColumn_(map, "Order ID");
-    const statusCol = headerColumn_(map, "Order Status");
-    const awbCol = headerColumn_(map, "AWB ID");
-    const id = String(orderId).trim();
-    if (sheet.getLastRow() < 2) return { ok: false, code: "ORDER_NOT_FOUND", message: "Order not found." };
-    const ids = sheet.getRange(2, idCol, sheet.getLastRow() - 1, 1).getDisplayValues();
-    const index = ids.findIndex(row => String(row[0]).trim() === id);
-    if (index < 0) return { ok: false, code: "ORDER_NOT_FOUND", message: "Order not found." };
-    const row = index + 2;
-    const title = canonical.split(" ").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
-    sheet.getRange(row, statusCol).setValue(title);
-    if (awbCol && awbId !== undefined) sheet.getRange(row, awbCol).setValue(safeCell_(String(awbId || "").trim()));
-    return { ok: true, orderId: id, orderStatus: title, awbId: String(awbId || "").trim() };
-  } finally {
-    lock.releaseLock();
-  }
 }
 
 function normalizeHeader_(value) {

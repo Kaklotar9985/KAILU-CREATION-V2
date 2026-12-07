@@ -3716,170 +3716,133 @@ body.exit-confirm-open { overflow: hidden !important; }
 }
 
 
-/* ===========================================================================
-   KAILU CREATION — Customer Order Tracking
-   Namespaced styles; existing storefront and checkout components are untouched.
-   =========================================================================== */
-.site-header #myOrdersShortcut{margin:0 9px 0 0;flex:0 0 auto}
-.my-orders-shortcut{height:43px;min-width:44px;padding:0 13px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid #e4d8c2;border-radius:999px;background:#fff;color:#143d32;box-shadow:0 5px 16px #182c1f08;font-size:11px;font-weight:800;letter-spacing:.1px;transition:all .2s ease}
-.my-orders-shortcut svg{width:20px;height:20px;fill:none;stroke:#b78b4a;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.my-orders-shortcut:hover{border-color:#c7a66e;background:#fbf8f1;transform:translateY(-1px);box-shadow:0 8px 20px #182c1f12}
-.my-orders-shortcut:focus-visible,.tracking-close-button:focus-visible,.tracking-primary-button:focus-visible,.tracking-secondary-button:focus-visible{outline:2px solid #b78b4a;outline-offset:3px}
-.order-tracking-modal[hidden],.tracking-submodal[hidden]{display:none!important}
-.order-tracking-modal{position:fixed;inset:0;z-index:12500;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(10,28,22,.66);overscroll-behavior:contain}
-.order-tracking-backdrop,.tracking-submodal-backdrop{position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;cursor:default}
-.order-tracking-panel{position:relative;z-index:1;width:min(100%,850px);max-height:min(92dvh,900px);display:flex;flex-direction:column;overflow:hidden;background:#fffdfa;border:1px solid rgba(190,155,98,.35);border-radius:17px;box-shadow:0 30px 100px rgba(0,0,0,.3);animation:tracking-modal-in .2s ease-out}
-@keyframes tracking-modal-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
-body.tracking-modal-open{overflow:hidden!important}
-.tracking-modal-head{min-height:82px;display:flex;align-items:center;justify-content:space-between;gap:15px;padding:13px 22px;border-bottom:1px solid #eee7db;background:linear-gradient(110deg,#fffdfa,#f8f4eb)}
-.tracking-brand-lockup{display:flex;align-items:center;gap:12px;min-width:0}
-.tracking-brand-lockup img{width:49px;height:49px;object-fit:contain}
-.tracking-brand-lockup>div{padding-left:12px;border-left:1px solid #e4d9c5}
-.tracking-brand-lockup>div>span{font-size:9px;letter-spacing:2px;color:#997340;font-weight:800}
-.tracking-brand-lockup h2{margin:4px 0 0;color:#143d32;font:700 23px/1.15 Georgia,serif}
-.tracking-brand-lockup h2 small{font:800 9px/1 "DM Sans",Arial,sans-serif;letter-spacing:1.1px;color:#a1814d;margin-left:7px;vertical-align:middle}
-.tracking-close-button{width:39px;height:39px;flex:0 0 39px;border:1px solid #e5dccd;border-radius:50%;background:#fff;color:#173f33;font-size:27px;line-height:1}
-.tracking-modal-body{overflow:auto;overscroll-behavior:contain;padding:23px 25px 27px}
-.tracking-verification-panel{max-width:450px;margin:8px auto 12px;text-align:center}
-.tracking-intro-mark{width:66px;height:66px;margin:0 auto 15px;display:grid;place-items:center;border:1px solid #e9d7b7;border-radius:20px;background:#f8f1e4}
-.tracking-intro-mark svg{width:33px;height:33px;fill:none;stroke:#a77a3d;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.tracking-verification-panel h3,.tracking-orders-toolbar h3{margin:0;color:#163e32;font:700 27px/1.2 Georgia,serif}
-.tracking-verification-panel>p{margin:9px auto 19px;color:#727a73;font-size:12px;line-height:1.75;max-width:400px}
-#trackingVerifyForm{text-align:left}
-.tracking-field-label{display:block;margin:12px 0 6px;color:#33483d;font-size:11px;font-weight:800}
-.tracking-input{width:100%;min-width:0;min-height:45px;padding:11px 13px;border:1px solid #e0e2da;border-radius:7px;background:#fff;color:#25372e;font-size:13px;outline:none;transition:border-color .15s,box-shadow .15s}
-.tracking-input:focus{border-color:#a9854c;box-shadow:0 0 0 3px rgba(183,139,74,.12)}
-.tracking-input::placeholder{color:#a0a59e}
-.tracking-primary-button,.tracking-danger-button,.tracking-secondary-button{min-height:43px;display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:11px 17px;border-radius:7px;font-size:12px;font-weight:800;transition:filter .15s,transform .15s}
-.tracking-primary-button{border:1px solid #b58b4b;background:linear-gradient(135deg,#194b3b,#0e3329);color:#fffaf0;box-shadow:0 6px 16px rgba(18,61,47,.14)}
-.tracking-primary-button:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
-.tracking-primary-button:disabled,.tracking-danger-button:disabled{opacity:.55;cursor:wait}
-#trackingVerifyButton{width:100%;margin-top:19px;min-height:48px;font-size:13px}
-#trackingVerifyButton span{color:#e9c98e;font-size:17px}
-.tracking-form-message{min-height:18px;margin:10px 0 0;color:#a33832;font-size:11px;line-height:1.5;text-align:left}
-.tracking-form-message.is-success{color:#27744f}
-.tracking-privacy-note{margin:8px 0 0!important;color:#9a9f98!important;font-size:10px!important}
-.tracking-orders-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 0 18px;padding-bottom:16px;border-bottom:1px solid #eee8de}
-.tracking-eyebrow{display:block;margin-bottom:6px;color:#a37b40;font-size:9px;font-weight:800;letter-spacing:1.7px}
-.tracking-orders-toolbar h3{font-size:25px}
-.tracking-orders-toolbar p{margin:6px 0 0;color:#7d847e;font-size:11px}
-.tracking-text-button{flex:0 0 auto;border:0;background:transparent;color:#98703c;text-decoration:underline;text-underline-offset:3px;font-size:11px;font-weight:700;padding:8px 0}
-.tracking-orders-list{display:grid;gap:16px}
-.tracking-order-card{min-width:0;padding:17px 18px 16px;border:1px solid #e9e4d9;border-radius:12px;background:#fff;box-shadow:0 7px 20px rgba(27,45,35,.045)}
-.tracking-order-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:13px;border-bottom:1px solid #f0eee8}
-.tracking-order-id{margin:0 0 5px;color:#a07c44;font-size:9px;font-weight:800;letter-spacing:1px}
-.tracking-order-head strong{display:block;overflow-wrap:anywhere;color:#173f33;font-size:13px;letter-spacing:.2px}
-.tracking-order-date{display:block;margin-top:5px;color:#878e87;font-size:10px}
-.tracking-status-badge{max-width:45%;flex:0 0 auto;padding:7px 10px;border:1px solid #e5e7df;border-radius:30px;background:#f5f6f1;color:#4c6356;font-size:10px;font-weight:800;text-align:center;overflow-wrap:anywhere}
-.tracking-status-badge.status-new,.tracking-status-badge.status-order-received{background:#f1f5eb;border-color:#d9e4ce;color:#54733f}
-.tracking-status-badge.status-order-confirmed,.tracking-status-badge.status-processing{background:#eef4f7;border-color:#d5e4ea;color:#3a667b}
-.tracking-status-badge.status-packed,.tracking-status-badge.status-shipping,.tracking-status-badge.status-shipped{background:#fff4e4;border-color:#f0dfc1;color:#91662a}
-.tracking-status-badge.status-out-for-delivery{background:#f1edfb;border-color:#dfd7f4;color:#6a5598}
-.tracking-status-badge.status-delivered{background:#eaf5ed;border-color:#d0e6d6;color:#31734d}
-.tracking-status-badge.status-cancelled{background:#fff0ee;border-color:#f0d4d0;color:#a03d35}
-.tracking-progress{display:flex;align-items:flex-start;gap:0;margin:15px 0 17px;padding:2px 0 4px;overflow-x:auto;scrollbar-width:thin}
-.tracking-progress-step{position:relative;flex:1 0 68px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px;color:#a2aaa2;text-align:center;font-size:8px;line-height:1.3}
-.tracking-progress-step:not(:last-child)::after{content:"";position:absolute;z-index:0;top:7px;left:calc(50% + 9px);right:calc(-50% + 9px);height:2px;background:#e5e8e1}
-.tracking-progress-step.is-done:not(:last-child)::after{background:#b58b4b}
-.tracking-progress-dot{position:relative;z-index:1;width:16px;height:16px;border:2px solid #dfe4db;border-radius:50%;background:#fff}
-.tracking-progress-step.is-done .tracking-progress-dot,.tracking-progress-step.is-current .tracking-progress-dot{border-color:#b58b4b;background:#b58b4b;box-shadow:inset 0 0 0 3px #fff}
-.tracking-progress-step.is-current{color:#173f33;font-weight:800}
-.tracking-progress-step.is-done{color:#738173}
-.tracking-cancelled-note,.tracking-no-status{padding:11px 13px;border-radius:7px;background:#fff2ef;color:#9b443b;font-size:11px;line-height:1.5;margin:13px 0}
-.tracking-no-status{background:#f7f6f1;color:#7f8179}
-.tracking-item-list{display:grid;gap:10px;margin:13px 0 15px}
-.tracking-item-row{display:grid;grid-template-columns:70px minmax(0,1fr) auto;align-items:center;gap:12px;padding:9px;border:1px solid #f0eee8;border-radius:9px;background:#fffefa}
-.tracking-item-photo{width:70px;height:86px;display:block;object-fit:contain;border-radius:6px;background:#f5f1e9}
-.tracking-item-info{min-width:0}
-.tracking-item-info h4{margin:0 0 5px;color:#293a31;font-size:12px;line-height:1.4;font-weight:700}
-.tracking-item-meta{display:flex;flex-wrap:wrap;gap:5px 10px;color:#858d84;font-size:9px;line-height:1.5}
-.tracking-item-meta strong{color:#59675d;font-weight:700}
-.tracking-item-price{color:#174332;font-size:12px;font-weight:800;text-align:right;white-space:nowrap}
-.tracking-item-price small{display:block;margin-top:4px;color:#92988f;font-size:9px;font-weight:500}
-.tracking-order-details{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(180px,.8fr);gap:12px;margin-top:14px}
-.tracking-detail-block{min-width:0;padding:12px;border-radius:8px;background:#f8f7f2}
-.tracking-detail-label{display:block;margin-bottom:6px;color:#a07b43;font-size:8px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase}
-.tracking-address{color:#55635a;font-size:10px;line-height:1.7;overflow-wrap:anywhere}
-.tracking-payment{color:#43584a;font-size:10px;line-height:1.7}
-.tracking-payment strong{display:block;margin-top:7px;color:#173f33;font-size:18px}
-.tracking-awb{margin-top:10px;padding:9px 11px;border:1px dashed #d9c9ad;border-radius:7px;background:#fffcf6;color:#6d634f;font-size:10px;overflow-wrap:anywhere}
-.tracking-order-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid #f0eee8}
-.tracking-order-action{min-height:35px;padding:7px 12px;border:1px solid #dcded5;border-radius:6px;background:#fff;color:#214d3c;font-size:10px;font-weight:800}
-.tracking-order-action.cancel{border-color:#ead5d1;color:#a0443b}
-.tracking-order-action:disabled{opacity:.45;cursor:not-allowed;background:#f4f4f1}
-.tracking-empty-state{padding:30px 15px;text-align:center;color:#858d84;font-size:12px}
-.tracking-submodal{position:fixed;inset:0;z-index:12600;display:flex;align-items:center;justify-content:center;padding:13px;background:rgba(10,28,22,.58)}
-.tracking-submodal-card{position:relative;z-index:1;width:min(100%,650px);max-height:92dvh;overflow:auto;padding:20px 22px;background:#fffdfa;border:1px solid #e6dcc9;border-radius:14px;box-shadow:0 24px 80px #0003}
-.tracking-submodal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:13px;border-bottom:1px solid #eee8de}
-.tracking-submodal-head h2{margin:0;color:#163e32;font:700 24px/1.2 Georgia,serif}
-.tracking-edit-form{padding-top:12px}
-.tracking-edit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 13px}
-.tracking-edit-grid label{min-width:0;color:#405449;font-size:10px;font-weight:800}
-.tracking-edit-grid .tracking-input{display:block;margin-top:5px;font-size:12px}
-.tracking-edit-wide{grid-column:1/-1}
-.tracking-pin-help{align-self:center;color:#8a9188;font-size:9px;line-height:1.5}
-.tracking-edit-items-heading{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:18px 0 8px;padding-top:13px;border-top:1px solid #eee8de}
-.tracking-edit-items-heading h3{margin:0;color:#173f33;font-size:13px}
-.tracking-edit-items-heading p{margin:0;color:#858b82;font-size:9px}
-.tracking-edit-item{display:grid;grid-template-columns:minmax(0,1fr) 115px 90px;align-items:center;gap:9px;padding:10px 0;border-bottom:1px solid #f0eee8}
-.tracking-edit-item strong{display:block;color:#33483d;font-size:10px;line-height:1.4}
-.tracking-edit-item small{display:block;margin-top:4px;color:#92988f;font-size:9px}
-.tracking-edit-item label{color:#7b847b;font-size:9px;font-weight:700}
-.tracking-edit-item select,.tracking-edit-item input{width:100%;min-height:37px;margin-top:4px;padding:7px;border:1px solid #e0e2da;border-radius:6px;background:#fff;color:#25372e;font-size:11px}
-.tracking-submodal-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:13px}
-.tracking-secondary-button{border:1px solid #dfe2da;background:#fff;color:#40564a}
-.tracking-danger-button{border:1px solid #b74d43;background:#a33a32;color:#fff}
-.tracking-confirm-card{position:relative;z-index:1;width:min(100%,390px);padding:26px 23px 20px;border-radius:15px;background:#fffdfa;box-shadow:0 25px 85px #0003;text-align:center}
-.tracking-confirm-icon{width:46px;height:46px;margin:0 auto 13px;display:grid;place-items:center;border-radius:50%;background:#fff0e6;color:#a45c32;font:700 25px Georgia,serif}
-.tracking-confirm-card h2{margin:0 0 8px;color:#173f33;font:700 23px Georgia,serif}
-.tracking-confirm-card>p{margin:0;color:#717a71;font-size:12px;line-height:1.7}
-.tracking-confirm-card .tracking-submodal-actions{justify-content:center}
-.tracking-confirm-card .tracking-secondary-button{font-size:10px}
-.tracking-confirm-card .tracking-danger-button{font-size:10px}
-@media(max-width:700px){
-  .site-header #myOrdersShortcut{margin-right:6px;padding:0 9px;min-width:38px;height:38px;gap:5px}
-  .my-orders-shortcut svg{width:18px;height:18px}
-  .my-orders-label{font-size:9px}
-  .site-header #wishlistShortcut{margin-right:6px}
-  .order-tracking-modal{padding:7px;align-items:flex-end}
-  .order-tracking-panel{width:100%;max-height:95dvh;border-radius:16px 16px 10px 10px}
-  .tracking-modal-head{min-height:70px;padding:10px 14px}
-  .tracking-brand-lockup img{width:42px;height:42px}
-  .tracking-brand-lockup h2{font-size:20px}
-  .tracking-modal-body{padding:18px 13px 22px}
-  .tracking-verification-panel{margin:4px auto 7px}
-  .tracking-verification-panel h3{font-size:23px}
-  .tracking-orders-toolbar{align-items:flex-start;gap:8px}
-  .tracking-orders-toolbar h3{font-size:22px}
-  .tracking-text-button{font-size:10px}
-  .tracking-order-card{padding:13px 11px}
-  .tracking-order-details{grid-template-columns:1fr}
-  .tracking-progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 7px;overflow:visible}
-  .tracking-progress-step{flex:none;min-width:0;font-size:7px}
-  .tracking-progress-step:not(:last-child)::after{display:none}
-  .tracking-item-row{grid-template-columns:58px minmax(0,1fr) auto;gap:8px;padding:7px}
-  .tracking-item-photo{width:58px;height:73px}
-  .tracking-item-info h4{font-size:10px}
-  .tracking-item-meta{font-size:8px;gap:3px 7px}
-  .tracking-item-price{font-size:10px}
-  .tracking-submodal{padding:7px;align-items:flex-end}
-  .tracking-submodal-card{width:100%;max-height:95dvh;padding:16px 13px;border-radius:15px 15px 9px 9px}
-  .tracking-edit-grid{gap:9px}
-  .tracking-edit-grid label{font-size:9px}
-  .tracking-edit-item{grid-template-columns:minmax(0,1fr) 85px 75px;gap:7px}
-  .tracking-edit-items-heading{display:block}
-  .tracking-edit-items-heading p{margin-top:5px}
-}
-@media(max-width:390px){
-  .my-orders-label{display:none}
-  .site-header #myOrdersShortcut{width:35px;min-width:35px;padding:0}
-  .tracking-order-head strong{font-size:11px}
-  .tracking-status-badge{font-size:9px;padding:6px 8px}
-  .tracking-edit-item{grid-template-columns:minmax(0,1fr) 76px 66px;gap:5px}
-}
+/* KAILU CREATION — secure Customer My Orders experience */
+.my-orders-shortcut{position:relative;display:inline-flex;flex:0 0 42px;align-items:center;justify-content:center;width:42px;height:43px;padding:0;border:1px solid #e4d8c2;border-radius:50%;background:#fff;color:#143d32;box-shadow:0 5px 16px #182c1f08;transition:all .2s ease;cursor:pointer}
+.my-orders-shortcut svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.my-orders-shortcut:hover{border-color:#c7a66e;color:#9b7137;box-shadow:0 8px 20px #182c1f12}
+.my-orders-shortcut:focus-visible,.tracking-modal button:focus-visible,.tracking-modal input:focus-visible,.tracking-edit-modal button:focus-visible,.tracking-edit-modal input:focus-visible,.tracking-edit-modal select:focus-visible{outline:2px solid #b57a42;outline-offset:3px}
+.site-header #myOrdersShortcut{margin-right:9px;flex:0 0 42px}
+@media(max-width:620px){.site-header #myOrdersShortcut{flex-basis:36px;width:36px;height:37px;margin-right:6px}.my-orders-shortcut svg{width:18px;height:18px}}
+@media(max-width:390px){.site-header #myOrdersShortcut{flex-basis:34px;width:34px;height:35px;margin-right:4px}}
 
-.tracking-success-modal{z-index:12700}
-.tracking-success-card{border:1px solid rgba(190,155,98,.38)}
-.tracking-success-check{width:48px;height:48px;margin:0 auto 13px;display:grid;place-items:center;border-radius:50%;background:#edf6ee;border:1px solid #cfe3d1;color:#2d7a4c;font-size:25px;font-weight:800}
-.tracking-success-card .tracking-submodal-actions{margin-top:20px}
-.tracking-success-card .tracking-primary-button{min-width:140px}
+.tracking-modal,.tracking-edit-modal,.tracking-confirm-modal{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:18px;}
+.tracking-modal[hidden],.tracking-edit-modal[hidden],.tracking-confirm-modal[hidden]{display:none!important}
+.tracking-backdrop,.tracking-edit-backdrop{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:rgba(10,24,18,.67);backdrop-filter:blur(5px);cursor:pointer}
+.tracking-panel,.tracking-edit-panel{position:relative;z-index:1;display:flex;flex-direction:column;width:min(920px,100%);max-height:min(92vh,900px);overflow:hidden;border:1px solid #e8ddca;border-radius:18px;background:#fffdf9;box-shadow:0 28px 90px rgba(0,0,0,.25);animation:kailu-tracking-in .22s ease-out}
+.tracking-header,.tracking-edit-header{display:flex;align-items:center;gap:13px;padding:17px 22px;border-bottom:1px solid #e9e0d2;background:linear-gradient(110deg,#fffdf8,#f7f0e4)}
+.tracking-logo{width:48px;height:48px;object-fit:contain;flex:0 0 48px}
+.tracking-eyebrow{display:block;color:#a77b3b;font-size:9px;font-weight:800;letter-spacing:1.8px}
+.tracking-header h2,.tracking-edit-header h2{margin:3px 0 0;color:#173e32;font-family:Georgia,serif;font-size:23px;font-weight:600;line-height:1.15}
+.tracking-header h2 small{margin-left:7px;color:#8c7656;font-family:Arial,sans-serif;font-size:9px;font-weight:700;letter-spacing:1px}
+.tracking-close{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;margin-left:auto;border:1px solid #e2d7c4;border-radius:50%;background:#fff;color:#173e32;font-size:25px;line-height:1;cursor:pointer}
+.tracking-body{overflow:auto;padding:22px 24px 28px;overscroll-behavior:contain}
+.tracking-intro{max-width:620px;margin:0 0 19px;color:#59655d;font-size:13px;line-height:1.7}
+.tracking-verify-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;max-width:690px}
+.tracking-verify-field{display:grid;gap:6px;min-width:0}
+.tracking-verify-form label,.tracking-edit-form label{color:#35483d;font-size:11px;font-weight:700}
+.tracking-verify-form input,.tracking-edit-form input,.tracking-edit-form select{width:100%;min-width:0;min-height:45px;padding:11px 13px;border:1px solid #ded6c9;border-radius:8px;background:#fff;color:#25382f;font:inherit;font-size:13px;outline:none}
+.tracking-verify-form input:focus,.tracking-edit-form input:focus,.tracking-edit-form select:focus{border-color:#a77b3b;box-shadow:0 0 0 3px rgba(167,123,59,.1)}
+.tracking-primary-button,.tracking-danger-button,.tracking-secondary-button{min-height:45px;padding:11px 17px;border:1px solid #143d32;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;transition:transform .15s ease,opacity .15s ease}
+.tracking-primary-button{display:flex;align-items:center;justify-content:space-between;grid-column:1/-1;width:100%;margin-top:3px;background:#143d32;color:#f9edd8;letter-spacing:.2px}
+.tracking-primary-button span{font-size:18px}
+.tracking-primary-button:disabled,.tracking-danger-button:disabled{opacity:.55;cursor:wait}
+.tracking-feedback{min-height:18px;margin:13px 0 0;color:#a33c36;font-size:12px;line-height:1.5}
+.tracking-orders-heading{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:16px}
+.tracking-orders-heading h3{margin:4px 0 0;color:#173e32;font-family:Georgia,serif;font-size:22px;font-weight:600}
+.tracking-text-button{padding:7px 0;border:0;background:transparent;color:#997039;font-size:11px;font-weight:700;text-decoration:underline;cursor:pointer}
+.tracking-orders-list{display:grid;gap:16px}
+.tracking-order-card{overflow:hidden;border:1px solid #e6ddcf;border-radius:13px;background:#fff;box-shadow:0 7px 22px rgba(31,42,34,.045)}
+.tracking-order-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;background:#fbf8f1;border-bottom:1px solid #eee7dc}
+.tracking-order-id{color:#183e32;font-size:13px;font-weight:800;overflow-wrap:anywhere}
+.tracking-order-date{margin-top:4px;color:#7b817b;font-size:10px}
+.tracking-status-badge{display:inline-flex;align-items:center;justify-content:center;max-width:48%;padding:6px 9px;border:1px solid #d8e4dc;border-radius:30px;background:#edf5ef;color:#245b42;font-size:10px;font-weight:800;text-align:center}
+.tracking-status-badge.status-cancelled{border-color:#f0d1ce;background:#fff0ee;color:#a43d36}
+.tracking-status-badge.status-shipping,.tracking-status-badge.status-shipped,.tracking-status-badge.status-out-for-delivery{border-color:#cbdcf1;background:#eff5fc;color:#315c89}
+.tracking-status-badge.status-packed,.tracking-status-badge.status-processing{border-color:#ead9b4;background:#fbf5e7;color:#8a6427}
+.tracking-status-badge.status-unavailable{border-color:#e2e0db;background:#f4f3f0;color:#6b6c68}
+.tracking-progress-wrap{padding:14px 16px 10px;border-bottom:1px solid #f0ece5}
+.tracking-progress{display:flex;gap:0;overflow-x:auto;padding:3px 0 8px;scrollbar-width:thin}
+.tracking-progress-step{position:relative;display:flex;flex:0 0 88px;flex-direction:column;align-items:center;gap:6px;color:#a1a59e;text-align:center;font-size:9px;line-height:1.25}
+.tracking-progress-step:before{position:absolute;top:7px;left:-50%;width:100%;height:2px;background:#e5e3dc;content:""}
+.tracking-progress-step:first-child:before{display:none}
+.tracking-progress-dot{position:relative;z-index:1;width:15px;height:15px;border:2px solid #dedbd2;border-radius:50%;background:#fff}
+.tracking-progress-step.is-complete{color:#476b56;font-weight:700}
+.tracking-progress-step.is-complete .tracking-progress-dot{border-color:#1f654b;background:#1f654b;box-shadow:inset 0 0 0 3px #fff}
+.tracking-progress-step.is-current{color:#8b642b;font-weight:800}
+.tracking-progress-step.is-current .tracking-progress-dot{border-color:#b48744;background:#f2d8a9;box-shadow:0 0 0 3px #f6ead3}
+.tracking-no-status{padding:11px 16px;border-bottom:1px solid #f0ece5;color:#7c786e;font-size:11px}
+.tracking-order-items{display:grid;gap:0;padding:4px 16px}
+.tracking-item{display:grid;grid-template-columns:76px minmax(0,1fr);gap:13px;padding:13px 0;border-bottom:1px solid #f0ece5}
+.tracking-item:last-child{border-bottom:0}
+.tracking-item-photo{width:76px;height:92px;border:1px solid #eee7dc;border-radius:8px;background:#f6f2ea;object-fit:cover}
+.tracking-item-details{min-width:0}
+.tracking-item-name{margin:1px 0 5px;color:#24392f;font-size:12px;font-weight:800;line-height:1.45}
+.tracking-item-meta{display:flex;flex-wrap:wrap;gap:5px 12px;color:#777e77;font-size:10px;line-height:1.55}
+.tracking-item-price{margin-top:7px;color:#173e32;font-size:11px;font-weight:800}
+.tracking-order-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:13px 16px;background:#fffdfa;border-top:1px solid #f0ece5}
+.tracking-info-block{min-width:0}
+.tracking-info-block strong{display:block;margin-bottom:4px;color:#8b7658;font-size:9px;letter-spacing:.7px;text-transform:uppercase}
+.tracking-info-block span{display:block;color:#435048;font-size:10px;line-height:1.55;overflow-wrap:anywhere}
+.tracking-order-total{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-top:1px solid #eee7dc;color:#46544a;font-size:12px}
+.tracking-order-total strong{color:#143d32;font-size:17px}
+.tracking-order-actions{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 15px}
+.tracking-edit-button,.tracking-cancel-button{min-height:37px;padding:8px 13px;border:1px solid #143d32;border-radius:7px;background:#143d32;color:#fff7e8;font-size:10px;font-weight:800;cursor:pointer}
+.tracking-cancel-button{border-color:#e7c9c5;background:#fff;color:#a23f37}
+.tracking-disabled-note{padding:0 16px 14px;color:#85877f;font-size:10px;line-height:1.5}
+.tracking-modal-open,.tracking-edit-open,.tracking-confirm-open{overflow:hidden!important}
+.tracking-edit-modal{z-index:1210}
+.tracking-edit-panel{width:min(700px,100%);max-height:min(92vh,850px)}
+.tracking-edit-header h2{font-size:21px}
+.tracking-edit-content{overflow:auto;padding:18px 22px 23px}
+.tracking-edit-help{margin:0 0 15px;color:#69736b;font-size:11px;line-height:1.6}
+.tracking-edit-form{display:grid;grid-template-columns:1fr 1fr;gap:10px 13px}
+.tracking-edit-form .edit-field{display:grid;gap:6px;min-width:0}
+.tracking-edit-form .edit-field.full{grid-column:1/-1}
+.tracking-edit-form .tracking-edit-items-heading{grid-column:1/-1;margin:9px 0 0;padding-top:12px;border-top:1px solid #ebe4d9;color:#173e32;font-family:Georgia,serif;font-size:16px}
+.tracking-edit-item{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) 120px 95px;gap:10px;align-items:end;padding:12px;border:1px solid #eae3d8;border-radius:9px;background:#fffdfa}
+.tracking-edit-product-name{grid-column:1/-1;color:#2c473a;font-size:11px;font-weight:800}
+.tracking-edit-item .edit-field label{font-size:10px}
+.tracking-edit-form input[readonly]{background:#f4f1eb;color:#777}
+.tracking-edit-submit{grid-column:1/-1;margin-top:8px}
+.tracking-confirm-modal{z-index:1220;background:rgba(11,24,18,.65)}
+.tracking-confirm-card{position:relative;width:min(390px,100%);padding:27px 24px 23px;border:1px solid #eadfce;border-radius:16px;background:#fffdf8;box-shadow:0 24px 70px rgba(0,0,0,.24);text-align:center}
+.tracking-confirm-icon{display:grid;place-items:center;width:38px;height:38px;margin:0 auto 11px;border:1px solid #efd8d3;border-radius:50%;background:#fff0ee;color:#ad4b40;font-size:22px;font-weight:800}
+.tracking-confirm-card h3{margin:0 0 8px;color:#173e32;font-family:Georgia,serif;font-size:20px}
+.tracking-confirm-card p{margin:0;color:#687168;font-size:12px;line-height:1.65}
+.tracking-confirm-actions{display:grid;gap:8px;margin-top:20px}
+.tracking-danger-button{background:#a43e36;color:#fff}
+.tracking-secondary-button{border-color:#ded6c9;background:#fff;color:#4c5b50}
+@keyframes kailu-tracking-in{from{opacity:0;transform:translateY(10px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:650px){
+ .tracking-modal,.tracking-edit-modal{align-items:flex-end;padding:0}
+ .tracking-panel,.tracking-edit-panel{width:100%;max-height:94dvh;border-radius:17px 17px 0 0;border-bottom:0}
+ .tracking-header,.tracking-edit-header{gap:10px;padding:13px 15px}
+ .tracking-logo{width:41px;height:41px;flex-basis:41px}
+ .tracking-header h2{font-size:20px}
+ .tracking-header h2 small{display:block;margin:3px 0 0;font-size:8px}
+ .tracking-body{padding:17px 14px 24px}
+ .tracking-verify-form{grid-template-columns:1fr;gap:9px}
+ .tracking-primary-button{grid-column:1;margin-top:2px}
+ .tracking-orders-heading{align-items:flex-start}
+ .tracking-orders-heading h3{font-size:20px}
+ .tracking-order-top{align-items:flex-start;padding:12px}
+ .tracking-order-id{font-size:11px}
+ .tracking-status-badge{font-size:9px}
+ .tracking-progress-wrap{padding:12px 10px 8px}
+ .tracking-progress-step{flex-basis:78px;font-size:8px}
+ .tracking-order-items{padding:2px 12px}
+ .tracking-item{grid-template-columns:67px minmax(0,1fr);gap:10px}
+ .tracking-item-photo{width:67px;height:82px}
+ .tracking-item-name{font-size:11px}
+ .tracking-order-info{gap:10px;padding:12px}
+ .tracking-order-total{padding:11px 12px}
+ .tracking-order-actions{padding:0 12px 13px}
+ .tracking-edit-content{padding:15px 14px 22px}
+ .tracking-edit-form{grid-template-columns:1fr;gap:9px}
+ .tracking-edit-form .edit-field.full,.tracking-edit-form .edit-items-heading,.tracking-edit-form .tracking-edit-submit{grid-column:1}
+ .tracking-edit-item{grid-template-columns:minmax(0,1fr) 90px;gap:8px;padding:10px}
+ .tracking-edit-item .edit-size-field{grid-column:1}
+ .tracking-edit-item .edit-qty-field{grid-column:2;grid-row:2}
+ .tracking-edit-item .edit-field label{font-size:9px}
+}
+@media(max-width:360px){.tracking-order-info{grid-template-columns:1fr}.tracking-item-meta{gap:3px 8px}.tracking-order-actions button{flex:1}.tracking-edit-item{grid-template-columns:minmax(0,1fr) 80px}}
