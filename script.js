@@ -3,7 +3,7 @@
 // digits only. Example India: "919876543210" (no +, spaces, or hyphens).
 
 const WHATSAPP_NUMBER = "918160621151"; // Optional WhatsApp fallback
-const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyQL7z0z-585d4IqcZk6ksLIb_Rx0j0c8STPAf7bQe0Qj9wTsAJA_P-CuEOO42zlOb5/exec" 
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz9XI52jl-DiSuHTQyFvQyOwAoW6kyLcHMQPj8asC6A_ANyQEcHXh005ix6olDBKzIV/exec" 
 //"https://script.google.com/macros/s/AKfycbyIyoGbUmWSd3I164G45QWCnyz4FQcQiYgH5LMTnVYMg5DoH9dMh-6EljOoo4WqLmXSPw/exec";
 const CURRENCY = "INR";
 
@@ -2952,6 +2952,9 @@ const closeOrderEditButton = $("#closeOrderEdit");
 const orderCancelConfirm = $("#orderCancelConfirm");
 const confirmCancelOrderButton = $("#confirmCancelOrder");
 const keepOrderButton = $("#keepOrderButton");
+const cancelOrderReason = $("#cancelOrderReason");
+const cancelOrderReasonDetails = $("#cancelOrderReasonDetails");
+const cancelOrderMessage = $("#cancelOrderMessage");
 let trackingIdentity = null;
 let trackingOrders = [];
 let trackingCancelOrderId = "";
@@ -3251,7 +3254,18 @@ function renderTrackingOrders() {
         ${order.awbId ? `<div class="tracking-info-block"><strong>AWB ID</strong><span>${escapeHtml(order.awbId)}</span></div>` : ""}
       </div>
       <div class="tracking-order-total"><span>Order Total</span><strong>${trackingMoney(order.total)}</strong></div>
+      ${status.toLowerCase() === "cancelled" && order.cancelReason ? `<div class="tracking-cancel-reason"><strong>ઓર્ડર રદ કરવાનું કારણ:</strong><span>${escapeHtml(order.cancelReason)}</span></div>` : ""}
       ${editable ? `<div class="tracking-order-actions"><button class="tracking-edit-button" type="button" data-edit-order="${escapeHtml(order.orderId)}">Edit Order</button><button class="tracking-cancel-button" type="button" data-cancel-order="${escapeHtml(order.orderId)}">Cancel Order</button></div>` : `<div class="tracking-disabled-note">${order.awbId ? "AWB ID ફાળવાઈ ગયો હોવાથી" : status.toLowerCase() === "cancelled" ? "ઓર્ડર પહેલેથી રદ હોવાથી" : "Shipping શરૂ થયા પછી"} Edit અને Cancel ઉપલબ્ધ નથી.</div>`}
+      ${status.toLowerCase() === "delivered" ? (Number(order.rating) >= 1 && Number(order.rating) <= 5
+        ? `<section class="tracking-review-saved"><div class="tracking-review-saved-head"><strong>તમારું Rating</strong><span class="tracking-review-stars" aria-label="${Number(order.rating)} out of 5 stars">${"★".repeat(Number(order.rating))}${"☆".repeat(5 - Number(order.rating))}</span></div>${order.feedback ? `<p>${escapeHtml(order.feedback)}</p>` : `<p>Feedback લખ્યું નથી.</p>`}<small>${escapeHtml(order.feedbackDate || "")}</small></section>`
+        : `<section class="tracking-review-panel"><h4>તમારો અનુભવ જણાવો</h4><p>ઓર્ડર મળ્યો? તમારા અનુભવને 1 થી 5 સ્ટાર આપો.</p><form class="tracking-review-form" data-review-order="${escapeHtml(order.orderId)}">
+          <fieldset class="tracking-rating-field"><legend>Rating પસંદ કરો</legend><div class="tracking-rating-options">
+            ${[1,2,3,4,5].map(value => `<label><input type="radio" name="rating" value="${value}" required><span aria-hidden="true">★</span><em>${value}</em></label>`).join("")}
+          </div></fieldset>
+          <label class="tracking-review-label">Feedback (વૈકલ્પિક)<textarea name="feedback" rows="3" maxlength="1000" placeholder="તમારો અનુભવ અહીં લખો…"></textarea></label>
+          <button class="tracking-primary-button tracking-review-submit" type="submit">Rating અને Feedback મોકલો</button>
+          <p class="tracking-review-message" role="status" aria-live="polite"></p>
+        </form></section>`) : ""}
     </article>`;
   }).join("");
 }
@@ -3422,9 +3436,16 @@ function openCancelConfirmation(orderId) {
     return;
   }
   trackingCancelOrderId = orderId;
+  if (cancelOrderReason) cancelOrderReason.value = "";
+  if (cancelOrderReasonDetails) {
+    cancelOrderReasonDetails.value = "";
+    cancelOrderReasonDetails.hidden = true;
+    cancelOrderReasonDetails.required = false;
+  }
+  showTrackingMessage(cancelOrderMessage, "", false);
   orderCancelConfirm.hidden = false;
   document.body.classList.add("tracking-confirm-open");
-  confirmCancelOrderButton?.focus({ preventScroll: true });
+  cancelOrderReason?.focus({ preventScroll: true });
 }
 
 function closeCancelConfirmation() {
@@ -3432,27 +3453,112 @@ function closeCancelConfirmation() {
   orderCancelConfirm.hidden = true;
   document.body.classList.remove("tracking-confirm-open");
   trackingCancelOrderId = "";
+  if (cancelOrderReason) cancelOrderReason.value = "";
+  if (cancelOrderReasonDetails) {
+    cancelOrderReasonDetails.value = "";
+    cancelOrderReasonDetails.hidden = true;
+    cancelOrderReasonDetails.required = false;
+  }
+  showTrackingMessage(cancelOrderMessage, "", false);
 }
 
 async function confirmOrderCancellation() {
   if (!trackingIdentity || !trackingCancelOrderId) return;
-  confirmCancelOrderButton.disabled = true;
-  confirmCancelOrderButton.textContent = "રદ થઈ રહ્યું છે…";
-  const result = await trackingApiRequest("cancelOrder", { ...trackingIdentity, orderId: trackingCancelOrderId });
-  if (!result?.ok) {
-    showToast(result?.message || "ઓર્ડર રદ કરી શકાયો નથી.");
-    confirmCancelOrderButton.disabled = false;
-    confirmCancelOrderButton.textContent = "હા, ઓર્ડર રદ કરો";
-    closeCancelConfirmation();
+  const reason = String(cancelOrderReason?.value || "").trim();
+  const details = String(cancelOrderReasonDetails?.value || "").trim();
+  if (!reason) {
+    showTrackingMessage(cancelOrderMessage, "કૃપા કરીને ઓર્ડર રદ કરવાનું કારણ પસંદ કરો.");
+    cancelOrderReason?.focus();
     return;
   }
-  const refreshed = await trackingApiRequest("getOrders", trackingIdentity);
-  if (refreshed?.ok && Array.isArray(refreshed.orders)) trackingOrders = refreshed.orders;
-  renderTrackingOrders();
-  closeCancelConfirmation();
-  confirmCancelOrderButton.disabled = false;
-  confirmCancelOrderButton.textContent = "હા, ઓર્ડર રદ કરો";
-  showToast("તમારો ઓર્ડર સફળતાપૂર્વક રદ થયો.");
+  if (reason === "બીજું કારણ" && details.length < 3) {
+    showTrackingMessage(cancelOrderMessage, "કૃપા કરીને ઓર્ડર રદ કરવાનું કારણ લખો.");
+    cancelOrderReasonDetails?.focus();
+    return;
+  }
+  if (details.length > 500) {
+    showTrackingMessage(cancelOrderMessage, "કારણ 500 અક્ષરથી ઓછું હોવું જોઈએ.");
+    cancelOrderReasonDetails?.focus();
+    return;
+  }
+
+  confirmCancelOrderButton.disabled = true;
+  confirmCancelOrderButton.textContent = "રદ થઈ રહ્યું છે…";
+  showTrackingMessage(cancelOrderMessage, "તમારી વિનંતી સેવ થઈ રહી છે…", false);
+  try {
+    const result = await trackingApiRequest("cancelOrder", {
+      ...trackingIdentity,
+      orderId: trackingCancelOrderId,
+      cancelReason: reason,
+      cancelReasonDetails: details
+    });
+    if (!result?.ok) {
+      showTrackingMessage(cancelOrderMessage, result?.message || "ઓર્ડર રદ કરી શકાયો નથી.");
+      return;
+    }
+    const refreshed = await trackingApiRequest("getOrders", trackingIdentity);
+    if (refreshed?.ok && Array.isArray(refreshed.orders)) trackingOrders = refreshed.orders;
+    renderTrackingOrders();
+    closeCancelConfirmation();
+    showToast("તમારો ઓર્ડર સફળતાપૂર્વક રદ થયો.");
+  } catch (error) {
+    console.error("KAILU cancel order failed:", error);
+    showTrackingMessage(cancelOrderMessage, error?.message || "ઓર્ડર રદ કરી શકાયો નથી. ફરી પ્રયાસ કરો.");
+  } finally {
+    confirmCancelOrderButton.disabled = false;
+    confirmCancelOrderButton.textContent = "હા, ઓર્ડર રદ કરો";
+  }
+}
+
+async function submitOrderFeedback(event) {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement) || !form.matches(".tracking-review-form")) return;
+  event.preventDefault();
+  if (!trackingIdentity) return;
+
+  const orderId = String(form.dataset.reviewOrder || "");
+  const rating = Number(form.querySelector('input[name="rating"]:checked')?.value || 0);
+  const feedback = String(form.querySelector('textarea[name="feedback"]')?.value || "").trim();
+  const message = form.querySelector(".tracking-review-message");
+  const button = form.querySelector('button[type="submit"]');
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    showTrackingMessage(message, "કૃપા કરીને 1 થી 5 સ્ટારનું Rating પસંદ કરો.");
+    return;
+  }
+  if (feedback.length > 1000) {
+    showTrackingMessage(message, "Feedback 1000 અક્ષરથી ઓછો હોવો જોઈએ.");
+    return;
+  }
+
+  if (button) {
+    button.disabled = true;
+    button.textContent = "મોકલી રહ્યા છીએ…";
+  }
+  showTrackingMessage(message, "તમારું Rating સેવ થઈ રહ્યું છે…", false);
+  try {
+    const result = await trackingApiRequest("submitFeedback", {
+      ...trackingIdentity,
+      orderId,
+      rating: String(rating),
+      feedback
+    });
+    if (!result?.ok) throw new Error(result?.message || "Rating સેવ થઈ શક્યું નથી.");
+    const refreshed = await trackingApiRequest("getOrders", trackingIdentity);
+    if (refreshed?.ok && Array.isArray(refreshed.orders)) {
+      trackingOrders = refreshed.orders;
+      renderTrackingOrders();
+    } else {
+      showTrackingMessage(message, "Rating સેવ થયું છે. યાદી ફરી ખોલીને અપડેટ જુઓ.", false);
+    }
+    showToast("તમારા Rating અને Feedback બદલ આભાર!");
+  } catch (error) {
+    console.error("KAILU order feedback failed:", error);
+    showTrackingMessage(message, error?.message || "Rating સેવ થઈ શક્યું નથી. ફરી પ્રયાસ કરો.");
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Rating અને Feedback મોકલો";
+    }
+  }
 }
 
 if (myOrdersShortcut) {
@@ -3477,6 +3583,7 @@ if (trackingChangeCustomer) trackingChangeCustomer.addEventListener("click", () 
   $("#trackingCustomerName")?.focus({ preventScroll: true });
 });
 if (trackingOrdersList) {
+  trackingOrdersList.addEventListener("submit", submitOrderFeedback);
   trackingOrdersList.addEventListener("click", event => {
     const target = event.target instanceof Element ? event.target : event.target?.parentElement;
     const editButton = target?.closest("[data-edit-order]");
@@ -3514,6 +3621,15 @@ if (orderEditContent) {
     }
   });
 }
+if (cancelOrderReason) cancelOrderReason.addEventListener("change", () => {
+  const isOther = cancelOrderReason.value === "બીજું કારણ";
+  if (cancelOrderReasonDetails) {
+    cancelOrderReasonDetails.hidden = !isOther;
+    cancelOrderReasonDetails.required = isOther;
+    if (!isOther) cancelOrderReasonDetails.value = "";
+  }
+  showTrackingMessage(cancelOrderMessage, "", false);
+});
 if (confirmCancelOrderButton) confirmCancelOrderButton.addEventListener("click", confirmOrderCancellation);
 if (keepOrderButton) keepOrderButton.addEventListener("click", closeCancelConfirmation);
 if (orderCancelConfirm) orderCancelConfirm.addEventListener("click", event => {

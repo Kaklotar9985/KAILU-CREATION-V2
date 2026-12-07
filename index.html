@@ -36,7 +36,7 @@
   <link rel="icon" type="image/png" href="images/kailu-logo-mark-tm.webp">
   <meta property="og:title" content="KAILU CREATION™ | Your Style, Our Creation">
   <meta property="og:image" content="images/kailu-logo-transparent-tm.webp">
-  <link rel="stylesheet" href="style.css?v=20261207-customer-order-tracking">
+  <link rel="stylesheet" href="style.css?v=20261207-cancel-reason-rating-feedback">
 </head>
 
   
@@ -268,7 +268,30 @@
     <section class="tracking-edit-panel"><header class="tracking-edit-header"><div><span class="tracking-eyebrow">UPDATE ORDER</span><h2 id="orderEditTitle">ઓર્ડર એડિટ કરો</h2></div><button id="closeOrderEdit" class="tracking-close" type="button" aria-label="Close Edit Order">×</button></header><div id="orderEditContent" class="tracking-edit-content"></div></section>
   </div>
   <div id="orderCancelConfirm" class="tracking-confirm-modal" hidden role="alertdialog" aria-modal="true" aria-labelledby="orderCancelTitle">
-    <section class="tracking-confirm-card"><span class="tracking-confirm-icon">!</span><h3 id="orderCancelTitle">ઓર્ડર રદ કરવાની પુષ્ટિ</h3><p>શું તમે ખરેખર આ ઓર્ડર રદ કરવા માંગો છો?</p><div class="tracking-confirm-actions"><button id="confirmCancelOrder" type="button" class="tracking-danger-button">હા, ઓર્ડર રદ કરો</button><button id="keepOrderButton" type="button" class="tracking-secondary-button">ના, મારો ઓર્ડર ચાલુ રાખો</button></div></section>
+    <section class="tracking-confirm-card tracking-cancel-card">
+      <span class="tracking-confirm-icon">!</span>
+      <h3 id="orderCancelTitle">ઓર્ડર રદ કરવાની પુષ્ટિ</h3>
+      <p>શું તમે ખરેખર આ ઓર્ડર રદ કરવા માંગો છો?</p>
+      <div class="tracking-cancel-reason-field">
+        <label for="cancelOrderReason">ઓર્ડર રદ કરવાનું કારણ <strong>*</strong></label>
+        <select id="cancelOrderReason" required>
+          <option value="">કારણ પસંદ કરો</option>
+          <option value="જરૂર નથી / વિચાર બદલાયો">જરૂર નથી / વિચાર બદલાયો</option>
+          <option value="ખોટી સાઇઝ પસંદ થઈ">ખોટી સાઇઝ પસંદ થઈ</option>
+          <option value="ખોટો પ્રોડક્ટ પસંદ થયો">ખોટો પ્રોડક્ટ પસંદ થયો</option>
+          <option value="સરનામું અથવા મોબાઇલ નંબર ખોટો છે">સરનામું અથવા મોબાઇલ નંબર ખોટો છે</option>
+          <option value="ડિલિવરીમાં વધુ સમય લાગે છે">ડિલિવરીમાં વધુ સમય લાગે છે</option>
+          <option value="બીજા સ્ટોર પરથી ખરીદી કરી">બીજા સ્ટોર પરથી ખરીદી કરી</option>
+          <option value="બીજું કારણ">બીજું કારણ</option>
+        </select>
+        <textarea id="cancelOrderReasonDetails" rows="3" maxlength="500" placeholder="રદ કરવાનું કારણ લખો…" hidden></textarea>
+      </div>
+      <p id="cancelOrderMessage" class="tracking-feedback" role="status" aria-live="polite"></p>
+      <div class="tracking-confirm-actions">
+        <button id="confirmCancelOrder" type="button" class="tracking-danger-button">હા, ઓર્ડર રદ કરો</button>
+        <button id="keepOrderButton" type="button" class="tracking-secondary-button">ના, મારો ઓર્ડર ચાલુ રાખો</button>
+      </div>
+    </section>
   </div>
   <div id="catalogDetailsModal" class="catalog-details-modal" hidden role="dialog" aria-modal="true" aria-labelledby="detailProductName">
     <button class="catalog-details-backdrop" type="button" data-close-catalog-details aria-label="Close catalog details"></button>
@@ -338,7 +361,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="pincode-serviceability.js"></script>
   <script src="products-data.js?v=20261029-video-icon-fix"></script>
-  <script src="script.js?v=20261207-tracking-jsonp-fix-1"></script>
+  <script src="script.js?v=20261207-cancel-reason-rating-feedback"></script>
   <script>
   // My Orders click compatibility bridge. The normal listener is installed by
   // script.js. This bridge covers a stale/partially loaded script without

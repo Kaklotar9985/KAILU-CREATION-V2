@@ -3,7 +3,7 @@ const SHEET_ID = "1ioCvrQBjfpWHc_zG2kNSR70HT1UANF_b7tDtQLlh4P8";
 // This is the TAB name at the bottom of the spreadsheet, not the spreadsheet file name.
 const SHEET_NAME = "Kailu Creation Orders Management";
 const ORDER_LEDGER_SHEET_NAME = "_KAILU_Order_Request_Log";
-const TRACKING_EXTRA_HEADERS_ = ["AWB ID", "Cancellation Date", "Last Updated"];
+const TRACKING_EXTRA_HEADERS_ = ["AWB ID", "Cancellation Date", "Last Updated", "Cancel Reason", "Rating", "Feedback", "Feedback Date"];
 const KAILU_DEFAULT_PRODUCTS_URL_ = "https://kaklotar9985.github.io/KAILU-CREATION-V2/products-data.js";
 const KAILU_DEFAULT_PINCODE_URL_ = "https://kaklotar9985.github.io/KAILU-CREATION-V2/pincode-serviceability.js";
 const KAILU_GENERIC_VERIFY_ERROR_ = "તમારી વિગતો મેચ થતી નથી. કૃપા કરીને નામ અને મોબાઇલ નંબર ફરીથી તપાસો.";
@@ -139,7 +139,7 @@ function setupOrdersSheet() {
   }
   ensureOrderSchema_(sheet);
   ensureOrderLedgerSheet_(ss);
-  return "Orders tab is ready. Existing columns and records were preserved; AWB ID, Cancellation Date and Last Updated are checked by header.";
+  return "Orders tab is ready. Existing columns and records were preserved; tracking, cancellation reason, rating and feedback columns are checked by header.";
 }
 
 function doPost(e) {
@@ -470,6 +470,10 @@ function buildTrackingOrder_(row, map, rowNumber) {
     status: String(rowValueByHeader_(row, map, "Order Status") || "").trim(),
     awbId: String(rowValueByHeader_(row, map, "AWB ID") || "").trim(),
     cancellationDate: String(rowValueByHeader_(row, map, "Cancellation Date") || ""),
+    cancelReason: String(rowValueByHeader_(row, map, "Cancel Reason") || ""),
+    rating: Number(rowValueByHeader_(row, map, "Rating")) || 0,
+    feedback: String(rowValueByHeader_(row, map, "Feedback") || ""),
+    feedbackDate: String(rowValueByHeader_(row, map, "Feedback Date") || ""),
     lastUpdated: String(rowValueByHeader_(row, map, "Last Updated") || "")
   };
 }
@@ -540,10 +544,10 @@ function doTrackingPost_(e) {
       lockAcquired = true;
       result = adminUpdateOrderStatus_(p);
     } else {
-      if (["trackVerify", "getOrders", "getOrderDetails", "editOrder", "cancelOrder", "checkUpdateSuccess"].indexOf(action) < 0) {
+      if (["trackVerify", "getOrders", "getOrderDetails", "editOrder", "cancelOrder", "checkUpdateSuccess", "submitFeedback"].indexOf(action) < 0) {
         throw new Error("Unknown tracking action.");
       }
-      if (action === "editOrder" || action === "cancelOrder") {
+      if (action === "editOrder" || action === "cancelOrder" || action === "submitFeedback") {
         lock = LockService.getScriptLock();
         lock.waitLock(15000);
         lockAcquired = true;
@@ -564,7 +568,9 @@ function doTrackingPost_(e) {
         } else if (action === "editOrder") {
           result = editCustomerOrder_(ss, sheet, orders, order, p);
         } else if (action === "cancelOrder") {
-          result = cancelCustomerOrder_(sheet, order);
+          result = cancelCustomerOrder_(sheet, order, p);
+        } else if (action === "submitFeedback") {
+          result = saveCustomerFeedback_(sheet, order, p);
         }
       }
     }
@@ -624,6 +630,10 @@ function publicTrackingOrder_(order) {
     status: order.status,
     awbId: order.awbId,
     cancellationDate: order.cancellationDate,
+    cancelReason: order.cancelReason,
+    rating: order.rating,
+    feedback: order.feedback,
+    feedbackDate: order.feedbackDate,
     lastUpdated: order.lastUpdated
   };
 }
@@ -737,18 +747,67 @@ function editCustomerOrder_(ss, sheet, customerOrders, order, p) {
   return { ok: true, message: "Order updated successfully.", orderId: order.orderId };
 }
 
-function cancelCustomerOrder_(sheet, order) {
+function cancelCustomerOrder_(sheet, order, p) {
   if (!orderCanBeChanged_(order)) throw new Error("This order can no longer be cancelled because shipping has started or it is already closed.");
+
+  const allowedReasons = [
+    "જરૂર નથી / વિચાર બદલાયો",
+    "ખોટી સાઇઝ પસંદ થઈ",
+    "ખોટો પ્રોડક્ટ પસંદ થયો",
+    "સરનામું અથવા મોબાઇલ નંબર ખોટો છે",
+    "ડિલિવરીમાં વધુ સમય લાગે છે",
+    "બીજા સ્ટોર પરથી ખરીદી કરી",
+    "બીજું કારણ"
+  ];
+  const reason = String((p && p.cancelReason) || "").trim();
+  const details = String((p && p.cancelReasonDetails) || "").trim();
+  if (allowedReasons.indexOf(reason) < 0) throw new Error("કૃપા કરીને ઓર્ડર રદ કરવાનું કારણ પસંદ કરો.");
+  if (details.length > 500) throw new Error("રદ કરવાનું કારણ 500 અક્ષરથી ઓછું હોવું જોઈએ.");
+  if (reason === "બીજું કારણ" && details.length < 3) throw new Error("કૃપા કરીને બીજું કારણ લખો.");
+  const storedReason = details ? (reason + " — " + details) : reason;
+
   const map = getHeaderMap_(sheet);
   const statusColumn = getHeaderColumn_(map, "Order Status");
   const cancelColumn = getHeaderColumn_(map, "Cancellation Date");
+  const reasonColumn = getHeaderColumn_(map, "Cancel Reason");
   const updatedColumn = getHeaderColumn_(map, "Last Updated");
   const now = new Date();
-  if (!statusColumn || !cancelColumn) throw new Error("Cancellation fields are not configured in the Sheet.");
+  if (!statusColumn || !cancelColumn || !reasonColumn) throw new Error("Cancellation fields are not configured in the Sheet.");
   sheet.getRange(order.rowNumber, statusColumn).setValue("Cancelled");
   sheet.getRange(order.rowNumber, cancelColumn).setValue(now).setNumberFormat("dd/MM/yyyy HH:mm:ss");
+  sheet.getRange(order.rowNumber, reasonColumn).setValue(safeCell_(storedReason));
   if (updatedColumn) sheet.getRange(order.rowNumber, updatedColumn).setValue(now).setNumberFormat("dd/MM/yyyy HH:mm:ss");
-  return { ok: true, message: "Order cancelled successfully.", orderId: order.orderId, status: "Cancelled" };
+  return { ok: true, message: "Order cancelled successfully.", orderId: order.orderId, status: "Cancelled", cancelReason: storedReason };
+}
+
+function saveCustomerFeedback_(sheet, order, p) {
+  if (String(order.status || "").trim().toLowerCase() !== "delivered") {
+    throw new Error("ઓર્ડર Delivered થયા પછી જ Rating અને Feedback આપી શકશો.");
+  }
+  const rating = Number(p && p.rating);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    throw new Error("કૃપા કરીને 1 થી 5 સ્ટારનું Rating પસંદ કરો.");
+  }
+  const feedback = String((p && p.feedback) || "").trim();
+  if (feedback.length > 1000) throw new Error("Feedback 1000 અક્ષરથી ઓછો હોવો જોઈએ.");
+
+  const map = getHeaderMap_(sheet);
+  const ratingColumn = getHeaderColumn_(map, "Rating");
+  const feedbackColumn = getHeaderColumn_(map, "Feedback");
+  const feedbackDateColumn = getHeaderColumn_(map, "Feedback Date");
+  const updatedColumn = getHeaderColumn_(map, "Last Updated");
+  if (!ratingColumn || !feedbackColumn || !feedbackDateColumn) {
+    throw new Error("Rating અને Feedback માટેના Sheet Columns ઉપલબ્ધ નથી.");
+  }
+  const existingRating = String(sheet.getRange(order.rowNumber, ratingColumn).getDisplayValue() || "").trim();
+  if (existingRating) throw new Error("આ ઓર્ડર માટે Rating અને Feedback પહેલેથી મોકલવામાં આવ્યા છે.");
+
+  const now = new Date();
+  sheet.getRange(order.rowNumber, ratingColumn).setValue(rating);
+  sheet.getRange(order.rowNumber, feedbackColumn).setValue(safeCell_(feedback));
+  sheet.getRange(order.rowNumber, feedbackDateColumn).setValue(now).setNumberFormat("dd/MM/yyyy HH:mm:ss");
+  if (updatedColumn) sheet.getRange(order.rowNumber, updatedColumn).setValue(now).setNumberFormat("dd/MM/yyyy HH:mm:ss");
+  return { ok: true, message: "તમારા Rating અને Feedback સફળતાપૂર્વક સેવ થયા.", orderId: order.orderId, rating: rating, feedback: feedback };
 }
 
 function adminUpdateOrderStatus_(p) {

@@ -3848,3 +3848,47 @@ body.exit-confirm-open { overflow: hidden !important; }
  .tracking-edit-item .edit-field label{font-size:9px}
 }
 @media(max-width:360px){.tracking-order-info{grid-template-columns:1fr}.tracking-item-meta{gap:3px 8px}.tracking-order-actions button{flex:1}.tracking-edit-item{grid-template-columns:minmax(0,1fr) 80px}}
+
+
+/* KAILU order cancellation reason + delivered-order rating and feedback */
+.tracking-cancel-card{max-height:min(90vh,720px);overflow:auto;text-align:left}
+.tracking-cancel-card>.tracking-confirm-icon{margin-left:0}
+.tracking-cancel-card h3{margin-top:0}
+.tracking-cancel-reason-field{display:grid;gap:7px;margin-top:17px;text-align:left}
+.tracking-cancel-reason-field label,.tracking-review-label{color:#405247;font-size:11px;font-weight:800}
+.tracking-cancel-reason-field label strong{color:#ad4138}
+.tracking-cancel-reason-field select,.tracking-cancel-reason-field textarea,.tracking-review-form textarea{width:100%;min-width:0;padding:11px 12px;border:1px solid #e1d7c8;border-radius:9px;background:#fff;color:#26392f;font:inherit;font-size:12px;box-sizing:border-box}
+.tracking-cancel-reason-field textarea,.tracking-review-form textarea{min-height:78px;resize:vertical}
+.tracking-cancel-reason-field select:focus,.tracking-cancel-reason-field textarea:focus,.tracking-review-form textarea:focus{outline:2px solid #b57a42;outline-offset:2px}
+#cancelOrderMessage:not(:empty){min-height:18px;padding:8px 10px;border-radius:8px;background:#fff6f2;font-size:11px}
+#cancelOrderMessage[data-status="success"]{background:#f1f8f3;color:#245b3d!important}
+.tracking-cancel-reason{display:grid;gap:4px;padding:11px 16px;border-top:1px solid #eee7dc;background:#fffaf5;color:#6b4a3d;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.tracking-cancel-reason strong{color:#8d4c3e;font-size:10px}
+.tracking-review-panel,.tracking-review-saved{margin:0 16px 15px;padding:14px;border:1px solid #e4dac8;border-radius:11px;background:#fffdf8}
+.tracking-review-panel h4{margin:0 0 4px;color:#173e32;font-family:Georgia,serif;font-size:16px}
+.tracking-review-panel>p{margin:0 0 12px;color:#788077;font-size:10px;line-height:1.5}
+.tracking-review-form{display:grid;gap:10px}
+.tracking-rating-field{min-width:0;margin:0;padding:0;border:0}
+.tracking-rating-field legend{margin-bottom:7px;color:#435449;font-size:10px;font-weight:800}
+.tracking-rating-options{display:flex;flex-wrap:wrap;gap:8px}
+.tracking-rating-options label{position:relative;display:flex;align-items:center;gap:4px;min-width:42px;padding:7px 9px;border:1px solid #e6ddcf;border-radius:8px;background:#fff;cursor:pointer}
+.tracking-rating-options input{position:absolute;width:1px;height:1px;opacity:0}
+.tracking-rating-options label span{color:#c18b3e;font-size:20px;line-height:1}
+.tracking-rating-options label em{color:#758078;font-size:10px;font-style:normal}
+.tracking-rating-options label:has(input:checked){border-color:#bd873c;background:#fbf3e3;box-shadow:0 0 0 2px rgba(189,135,60,.12)}
+.tracking-rating-options label:has(input:focus-visible){outline:2px solid #b57a42;outline-offset:3px}
+.tracking-review-label{display:grid;gap:6px}
+.tracking-review-submit{width:100%;margin-top:2px}
+.tracking-review-message{min-height:0;margin:0;color:#a33c36;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.tracking-review-message:empty{display:none}
+.tracking-review-message[data-status="success"]{color:#245b3d}
+.tracking-review-saved{display:grid;gap:7px}
+.tracking-review-saved-head{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#405247;font-size:11px}
+.tracking-review-stars{color:#c18b3e;font-size:19px;letter-spacing:2px;white-space:nowrap}
+.tracking-review-saved p{margin:0;color:#58665d;font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+.tracking-review-saved small{color:#8a8e85;font-size:9px}
+@media(max-width:650px){
+ .tracking-cancel-card{width:100%;max-height:88dvh;padding:23px 18px 18px}
+ .tracking-review-panel,.tracking-review-saved{margin:0 12px 13px;padding:12px}
+ .tracking-rating-options{gap:6px}
+}
