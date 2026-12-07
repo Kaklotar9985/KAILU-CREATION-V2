@@ -1,4 +1,4 @@
-const DEFAULT_GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyl59Am03u9_9TH9rbxi67_8jXgHd6HpR0O6Vp_NLEK2n7ur6IbhTeWshBBjyzjipS9/exec";
+const DEFAULT_GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzpo2bqr5hf-5HL4bC3VTFQ9ZZ4nChimEfJ7ho7s0bUvxijhHaTPqIB8J6A1TjFekIY/exec";
 const ALLOWED_ACTIONS = new Set([
   "verifyCustomer",
   "getOrders",
