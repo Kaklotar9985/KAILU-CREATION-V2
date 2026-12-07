@@ -3747,6 +3747,8 @@ body.exit-confirm-open { overflow: hidden !important; }
 .tracking-primary-button span{font-size:18px}
 .tracking-primary-button:disabled,.tracking-danger-button:disabled{opacity:.55;cursor:wait}
 .tracking-feedback{min-height:18px;margin:13px 0 0;color:#a33c36;font-size:12px;line-height:1.5}
+#orderEditMessage:not(:empty){display:block;min-height:36px;padding:10px 12px;margin:12px 0 0;border:1px solid #e7c9bf;border-radius:9px;background:#fff6f2;font-size:13px;font-weight:600;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+#orderEditMessage[data-status="success"]{border-color:#bfd9c8;background:#f1f8f3;color:#245b3d!important}
 .tracking-orders-heading{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:16px}
 .tracking-orders-heading h3{margin:4px 0 0;color:#173e32;font-family:Georgia,serif;font-size:22px;font-weight:600}
 .tracking-text-button{padding:7px 0;border:0;background:transparent;color:#997039;font-size:11px;font-weight:700;text-decoration:underline;cursor:pointer}

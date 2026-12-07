@@ -3,7 +3,7 @@
 // digits only. Example India: "919876543210" (no +, spaces, or hyphens).
 
 const WHATSAPP_NUMBER = "918160621151"; // Optional WhatsApp fallback
-const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyWi2pDd-vYWKawIlCkcNoLvHGrmhRulp6kqF5qrdFxfDIriN5sJh4QksrQr_adhnvk/exec" 
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyQL7z0z-585d4IqcZk6ksLIb_Rx0j0c8STPAf7bQe0Qj9wTsAJA_P-CuEOO42zlOb5/exec" 
 //"https://script.google.com/macros/s/AKfycbyIyoGbUmWSd3I164G45QWCnyz4FQcQiYgH5LMTnVYMg5DoH9dMh-6EljOoo4WqLmXSPw/exec";
 const CURRENCY = "INR";
 
@@ -3307,6 +3307,20 @@ function openOrderEdit(orderId) {
       <button id="saveOrderEdit" class="tracking-primary-button tracking-edit-submit" type="submit">ફેરફાર સેવ કરો</button>
       <p id="orderEditMessage" class="tracking-feedback" role="status" aria-live="polite"></p>
     </form>`;
+  // Bind directly to the newly-created form. This avoids relying only on a
+  // delegated submit listener for dynamically inserted modal content.
+  const editForm = $("#trackingOrderEditForm");
+  const editSaveButton = $("#saveOrderEdit");
+  if (editForm) editForm.addEventListener("submit", saveOrderEdit);
+  if (editSaveButton && editForm) {
+    editSaveButton.addEventListener("click", () => {
+      window.setTimeout(() => {
+        if (editForm.dataset.kcSubmitting !== "1") {
+          showTrackingMessage($("#orderEditMessage"), "Save બટન ક્લિક થયું, પરંતુ Form Submit શરૂ થયું નથી. પેજ Refresh કરીને ફરી પ્રયાસ કરો.");
+        }
+      }, 0);
+    });
+  }
   pushKailuUiHistory("order-edit", { kailuOrderId: orderId });
   showOrderEditModal({ orderId });
 }
@@ -3314,55 +3328,90 @@ function openOrderEdit(orderId) {
 async function saveOrderEdit(event) {
   event.preventDefault();
   const form = event.currentTarget;
-  const formValue = name => form.elements[name]?.value ?? "";
-  const customerName = normalizeTrackingName(formValue("customerName"));
-  const mobileNumber = String(formValue("mobileNumber")).trim();
-  const pincode = String(formValue("pincode")).trim();
-  const pin = PINCODE_DATA[pincode];
-  if (!customerName || !/^[6-9]\d{9}$/.test(mobileNumber)) {
-    showTrackingMessage($("#orderEditMessage"), "કૃપા કરીને માન્ય નામ અને 10 અંકનો મોબાઇલ નંબર દાખલ કરો.");
-    return;
-  }
-  if (!pin || pin.cod !== true) {
-    showTrackingMessage($("#orderEditMessage"), "આ પિનકોડ ઉપલબ્ધ નથી અથવા COD સેવા ઉપલબ્ધ નથી.");
-    $("#editPincode")?.focus();
-    return;
-  }
-  const items = [...form.querySelectorAll(".tracking-edit-item")].map(row => ({
-    sku: row.dataset.sku || "",
-    size: row.querySelector('[name="size"]')?.value || "",
-    quantity: Number(row.querySelector('[name="quantity"]')?.value)
-  }));
-  if (!items.length || items.some(item => !item.sku || !item.size || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 20)) {
-    showTrackingMessage($("#orderEditMessage"), "કૃપા કરીને દરેક વસ્તુ માટે યોગ્ય Size અને Quantity પસંદ કરો.");
-    return;
-  }
+  if (!form || form.dataset.kcSubmitting === "1") return;
+  form.dataset.kcSubmitting = "1";
+
+  const messageElement = $("#orderEditMessage");
   const saveButton = $("#saveOrderEdit");
-  saveButton.disabled = true;
-  saveButton.textContent = "સેવ થઈ રહ્યું છે…";
-  const result = await trackingApiRequest("editOrder", {
-    ...trackingIdentity,
-    orderId: trackingActiveEditOrderId,
-    newCustomerName: customerName,
-    newMobileNumber: mobileNumber,
-    houseBuilding: String(formValue("houseBuilding")).trim(),
-    landmark: String(formValue("landmark")).trim(),
-    roadArea: String(formValue("roadArea")).trim(),
-    pincode,
-    items: JSON.stringify(items)
-  });
-  if (!result?.ok) {
-    showTrackingMessage($("#orderEditMessage"), result?.message || "ઓર્ડર અપડેટ થઈ શક્યો નથી.");
-    saveButton.disabled = false;
-    saveButton.textContent = "ફેરફાર સેવ કરો";
-    return;
+  const originalButtonText = "ફેરફાર સેવ કરો";
+  const resetButton = () => {
+    if (saveButton && saveButton.isConnected) {
+      saveButton.disabled = false;
+      saveButton.textContent = originalButtonText;
+    }
+    if (form && form.isConnected) delete form.dataset.kcSubmitting;
+  };
+
+  try {
+    showTrackingMessage(messageElement, "તમારી વિગતો તપાસી રહ્યા છીએ…", false);
+    const formValue = name => form.elements[name]?.value ?? "";
+    const customerName = normalizeTrackingName(formValue("customerName"));
+    const mobileNumber = String(formValue("mobileNumber")).trim();
+    const pincode = String(formValue("pincode")).trim();
+    const pin = PINCODE_DATA[pincode];
+
+    if (!customerName || !/^[6-9]\d{9}$/.test(mobileNumber)) {
+      showTrackingMessage(messageElement, "કૃપા કરીને માન્ય નામ અને 10 અંકનો મોબાઇલ નંબર દાખલ કરો.");
+      return;
+    }
+    if (!pin || pin.cod !== true) {
+      showTrackingMessage(messageElement, "આ પિનકોડ ઉપલબ્ધ નથી અથવા COD સેવા ઉપલબ્ધ નથી.");
+      $("#editPincode")?.focus();
+      return;
+    }
+
+    const items = [...form.querySelectorAll(".tracking-edit-item")].map(row => ({
+      sku: row.dataset.sku || "",
+      size: row.querySelector('[name="size"]')?.value || "",
+      quantity: Number(row.querySelector('[name="quantity"]')?.value)
+    }));
+    if (!items.length || items.some(item => !item.sku || !item.size || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 20)) {
+      showTrackingMessage(messageElement, "કૃપા કરીને દરેક વસ્તુ માટે યોગ્ય Size અને Quantity પસંદ કરો.");
+      return;
+    }
+
+    if (saveButton) {
+      saveButton.disabled = true;
+      saveButton.textContent = "સેવ થઈ રહ્યું છે…";
+    }
+    showTrackingMessage(messageElement, "તમારો Edit Request Google Sheets સુધી મોકલાઈ રહ્યો છે. કૃપા કરીને રાહ જુઓ…", false);
+
+    const result = await trackingApiRequest("editOrder", {
+      ...trackingIdentity,
+      orderId: trackingActiveEditOrderId,
+      newCustomerName: customerName,
+      newMobileNumber: mobileNumber,
+      houseBuilding: String(formValue("houseBuilding")).trim(),
+      landmark: String(formValue("landmark")).trim(),
+      roadArea: String(formValue("roadArea")).trim(),
+      pincode,
+      items: JSON.stringify(items)
+    });
+
+    if (!result?.ok) {
+      throw new Error(result?.message || "ઓર્ડર અપડેટ થઈ શક્યો નથી. કૃપા કરીને ફરી પ્રયાસ કરો.");
+    }
+
+    // The backend has confirmed the write. Refresh the verified customer's
+    // order list; a refresh failure must not misreport the saved edit as failed.
+    trackingIdentity = { customerName, mobileNumber };
+    showTrackingMessage(messageElement, "ઓર્ડર Google Sheets માં સેવ થયો. ઓર્ડરની યાદી Refresh થઈ રહી છે…", false);
+    const refreshed = await trackingApiRequest("getOrders", trackingIdentity);
+    if (refreshed?.ok && Array.isArray(refreshed.orders)) {
+      trackingOrders = refreshed.orders;
+      renderTrackingOrders();
+    }
+    hideOrderEditModal();
+    showToast(refreshed?.ok
+      ? "ઓર્ડરની વિગતો સફળતાપૂર્વક અપડેટ થઈ."
+      : "ઓર્ડર સેવ થયો છે. નવી વિગતો જોવા My Orders ફરી ખોલો.");
+  } catch (error) {
+    console.error("KAILU edit order failed:", error);
+    const message = error && error.message ? String(error.message) : "અજ્ઞાત સમસ્યા આવી.";
+    showTrackingMessage(messageElement, `ઓર્ડર સેવ થઈ શક્યો નથી: ${message}`);
+  } finally {
+    resetButton();
   }
-  trackingIdentity = { customerName, mobileNumber };
-  const refreshed = await trackingApiRequest("getOrders", trackingIdentity);
-  if (refreshed?.ok && Array.isArray(refreshed.orders)) trackingOrders = refreshed.orders;
-  renderTrackingOrders();
-  hideOrderEditModal();
-  showToast("ઓર્ડરની વિગતો સફળતાપૂર્વક અપડેટ થઈ.");
 }
 
 function openCancelConfirmation(orderId) {
@@ -3456,9 +3505,6 @@ if (orderEditModal) orderEditModal.addEventListener("click", event => {
   if (target?.closest("[data-close-order-edit]")) hideOrderEditModal();
 });
 if (orderEditContent) {
-  orderEditContent.addEventListener("submit", event => {
-    if (event.target && event.target.id === "trackingOrderEditForm") saveOrderEdit(event);
-  });
   orderEditContent.addEventListener("input", event => {
     if (event.target?.id === "editPincode") {
       event.target.value = event.target.value.replace(/\D/g, "").slice(0, 6);

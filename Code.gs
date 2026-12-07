@@ -4,8 +4,8 @@ const SHEET_ID = "1ioCvrQBjfpWHc_zG2kNSR70HT1UANF_b7tDtQLlh4P8";
 const SHEET_NAME = "Kailu Creation Orders Management";
 const ORDER_LEDGER_SHEET_NAME = "_KAILU_Order_Request_Log";
 const TRACKING_EXTRA_HEADERS_ = ["AWB ID", "Cancellation Date", "Last Updated"];
-const KAILU_DEFAULT_PRODUCTS_URL_ = "https://kailucreation.in/products-data.js";
-const KAILU_DEFAULT_PINCODE_URL_ = "https://kailucreation.in/pincode-serviceability.js";
+const KAILU_DEFAULT_PRODUCTS_URL_ = "https://kaklotar9985.github.io/KAILU-CREATION-V2/products-data.js";
+const KAILU_DEFAULT_PINCODE_URL_ = "https://kaklotar9985.github.io/KAILU-CREATION-V2/pincode-serviceability.js";
 const KAILU_GENERIC_VERIFY_ERROR_ = "તમારી વિગતો મેચ થતી નથી. કૃપા કરીને નામ અને મોબાઇલ નંબર ફરીથી તપાસો.";
 
 // Required order layout: A:R (18 columns), in the exact order supplied.
