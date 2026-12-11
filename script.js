@@ -263,61 +263,124 @@ function initHeroCatalogSlider() {
   const count = document.getElementById("heroCarouselCount");
   if (!slider || !stage || !previousButton || !nextButton || !count || !products.length) return;
 
-  const offsets = [-2, -1, 0, 1, 2];
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const animationDuration = 700;
   let activeIndex = 0;
   let autoTimer = null;
   let isPaused = false;
+  let isAnimating = false;
   let touchStartX = null;
 
   const wrapIndex = index => (index + products.length) % products.length;
   const pad = value => String(value).padStart(2, "0");
+  const visibleOffsets = [-2, -1, 0, 1, 2];
 
-  function renderSlides() {
-    stage.replaceChildren();
-    offsets.forEach(offset => {
-      const productIndex = wrapIndex(activeIndex + offset);
-      const product = products[productIndex];
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = `hero-carousel-card${offset === 0 ? " is-active" : ""}`;
-      card.dataset.position = String(offset);
-      card.dataset.productIndex = String(productIndex);
-      card.setAttribute("aria-label", offset === 0
-        ? `Open details for ${product.name}`
-        : `Move ${product.name} to the center of the catalog slider`);
-      card.setAttribute("aria-current", offset === 0 ? "true" : "false");
-      card.tabIndex = offset === 0 ? 0 : -1;
-
-      const photo = document.createElement("img");
-      photo.src = product.image || PHOTO_FALLBACK;
-      photo.alt = product.name;
-      photo.loading = offset === 0 ? "eager" : "lazy";
-      photo.decoding = "async";
-      photo.draggable = false;
-      photo.addEventListener("error", () => {
-        if (photo.src !== PHOTO_FALLBACK) photo.src = PHOTO_FALLBACK;
-      }, { once: true });
-
-      const caption = document.createElement("span");
-      caption.className = "hero-carousel-caption";
-      const title = document.createElement("strong");
-      title.textContent = product.shortName || product.name;
-      const category = document.createElement("small");
-      category.textContent = `${product.category || "ETHNIC WEAR"} · ${product.displayColor || "COLLECTION"}`;
-      caption.append(category, title);
-      card.append(photo, caption);
-      stage.appendChild(card);
-    });
-
+  function updateCount() {
     count.textContent = `${pad(activeIndex + 1)} / ${pad(products.length)}`;
     stage.setAttribute("aria-label", `Catalog ${activeIndex + 1} of ${products.length}: ${products[activeIndex].name}`);
   }
 
+  function setCardPosition(card, offset) {
+    const product = products[Number(card.dataset.productIndex)];
+    card.dataset.position = String(offset);
+    card.classList.toggle("is-active", offset === 0);
+    card.setAttribute("aria-current", offset === 0 ? "true" : "false");
+    card.setAttribute("aria-label", offset === 0
+      ? `Open details for ${product.name}`
+      : `Move ${product.name} to the center of the catalog slider`);
+    card.tabIndex = Math.abs(offset) <= 2 ? 0 : -1;
+  }
+
+  function createCard(productIndex, offset) {
+    const product = products[productIndex];
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "hero-carousel-card";
+    card.dataset.productIndex = String(productIndex);
+    card.dataset.position = String(offset);
+
+    const photo = document.createElement("img");
+    photo.src = product.image || PHOTO_FALLBACK;
+    photo.alt = product.name;
+    photo.loading = offset === 0 ? "eager" : "lazy";
+    photo.decoding = "async";
+    photo.draggable = false;
+    photo.addEventListener("error", () => {
+      if (photo.src !== PHOTO_FALLBACK) photo.src = PHOTO_FALLBACK;
+    }, { once: true });
+
+    const caption = document.createElement("span");
+    caption.className = "hero-carousel-caption";
+    const title = document.createElement("strong");
+    title.textContent = product.shortName || product.name;
+    const category = document.createElement("small");
+    category.textContent = `${product.category || "ETHNIC WEAR"} · ${product.displayColor || "COLLECTION"}`;
+    caption.append(category, title);
+    card.append(photo, caption);
+    setCardPosition(card, offset);
+    return card;
+  }
+
+  function renderInitialSlides() {
+    stage.replaceChildren(...visibleOffsets.map(offset =>
+      createCard(wrapIndex(activeIndex + offset), offset)
+    ));
+    updateCount();
+  }
+
   function moveBy(step, fromUser = false) {
-    activeIndex = wrapIndex(activeIndex + step);
-    renderSlides();
+    if (products.length < 2 || isAnimating || !step) return;
+    const direction = step < 0 ? -1 : 1;
+    const cards = [...stage.querySelectorAll(".hero-carousel-card")];
+    const cardAt = offset => cards.find(card => Number(card.dataset.position) === offset);
+    const outgoing = cardAt(direction > 0 ? -2 : 2);
+    if (!outgoing || !visibleOffsets.every(offset => cardAt(offset))) return;
+
+    isAnimating = true;
+    activeIndex = wrapIndex(activeIndex + direction);
+
+    // Keep all five visible card elements in the DOM and animate them one slot.
+    // The sixth card starts just outside the stage and slides into the far side.
+    const incomingProductIndex = wrapIndex(activeIndex + direction * 2);
+    const incoming = createCard(incomingProductIndex, direction * 3);
+    stage.appendChild(incoming);
+    stage.offsetWidth; // Commit the off-stage starting position before moving.
+
+    window.requestAnimationFrame(() => {
+      cards.forEach(card => {
+        const oldOffset = Number(card.dataset.position);
+        setCardPosition(card, oldOffset - direction);
+      });
+      setCardPosition(incoming, direction * 2);
+      updateCount();
+
+      window.setTimeout(() => {
+        outgoing.remove();
+        isAnimating = false;
+      }, animationDuration);
+    });
+
     if (fromUser) startAutoPlay();
+  }
+
+  // A click on either outer preview advances twice so that the chosen photo
+  // itself reaches the featured center position, just like the inner previews.
+  function moveCardToCenter(offset) {
+    if (!offset) return;
+    const direction = offset < 0 ? -1 : 1;
+    const steps = Math.min(Math.abs(offset), 2);
+    let completed = 0;
+    const advance = () => {
+      if (completed >= steps) return;
+      if (isAnimating) {
+        window.setTimeout(advance, animationDuration + 40);
+        return;
+      }
+      moveBy(direction, true);
+      completed += 1;
+      if (completed < steps) window.setTimeout(advance, animationDuration + 40);
+    };
+    advance();
   }
 
   function stopAutoPlay() {
@@ -332,7 +395,7 @@ function initHeroCatalogSlider() {
     if (reducedMotion || products.length < 2) return;
     autoTimer = window.setInterval(() => {
       if (!isPaused && !document.hidden) moveBy(1);
-    }, 3000);
+    }, 2600);
   }
 
   previousButton.addEventListener("click", () => moveBy(-1, true));
@@ -341,15 +404,12 @@ function initHeroCatalogSlider() {
   stage.addEventListener("click", event => {
     const card = event.target.closest(".hero-carousel-card");
     if (!card) return;
-    const clickedIndex = Number(card.dataset.productIndex);
-    if (!Number.isInteger(clickedIndex)) return;
-    if (clickedIndex !== activeIndex) {
-      activeIndex = clickedIndex;
-      renderSlides();
-      startAutoPlay();
+    const offset = Number(card.dataset.position);
+    if (offset === 0) {
+      openCatalogDetails(products[activeIndex].id);
       return;
     }
-    openCatalogDetails(products[activeIndex].id);
+    if (Math.abs(offset) <= 2) moveCardToCenter(offset);
   });
 
   slider.addEventListener("mouseenter", () => { isPaused = true; });
@@ -373,10 +433,9 @@ function initHeroCatalogSlider() {
     else startAutoPlay();
   });
 
-  renderSlides();
+  renderInitialSlides();
   startAutoPlay();
 }
-
 initHeroCatalogSlider();
 
 // Wishlisted catalog IDs are stored locally on this device/browser.
