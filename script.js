@@ -263,7 +263,7 @@ function initHeroCatalogSlider() {
   const count = document.getElementById("heroCarouselCount");
   if (!slider || !stage || !previousButton || !nextButton || !count || !products.length) return;
 
-  let offsets = getVisibleOffsets();
+  const offsets = [-2, -1, 0, 1, 2];
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   let activeIndex = 0;
   let autoTimer = null;
@@ -272,10 +272,6 @@ function initHeroCatalogSlider() {
 
   const wrapIndex = index => (index + products.length) % products.length;
   const pad = value => String(value).padStart(2, "0");
-  function getVisibleOffsets() {
-    // Desktop: three complete cards in one horizontal row. Narrow screens: one large card.
-    return window.matchMedia("(max-width: 900px)").matches ? [0] : [-1, 0, 1];
-  }
 
   function renderSlides() {
     stage.replaceChildren();
@@ -376,13 +372,6 @@ function initHeroCatalogSlider() {
     if (document.hidden) stopAutoPlay();
     else startAutoPlay();
   });
-  window.addEventListener("resize", () => {
-    const nextOffsets = getVisibleOffsets();
-    if (nextOffsets.join(",") !== offsets.join(",")) {
-      offsets = nextOffsets;
-      renderSlides();
-    }
-  }, { passive: true });
 
   renderSlides();
   startAutoPlay();
