@@ -253,6 +253,143 @@ function normalizeProduct(record, index) {
 
 const products = rawCatalogProducts.map(normalizeProduct).filter(product => product.image || product.variants.length);
 
+// Homepage hero carousel: uses the same live catalog data as the Shop Catalogs
+// section, so every catalog/color entry can be featured without duplicate data.
+function initHeroCatalogSlider() {
+  const slider = document.getElementById("heroCatalogSlider");
+  const stage = document.getElementById("heroCarouselStage");
+  const previousButton = document.getElementById("heroCarouselPrev");
+  const nextButton = document.getElementById("heroCarouselNext");
+  const count = document.getElementById("heroCarouselCount");
+  if (!slider || !stage || !previousButton || !nextButton || !count || !products.length) return;
+
+  let offsets = getVisibleOffsets();
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  let activeIndex = 0;
+  let autoTimer = null;
+  let isPaused = false;
+  let touchStartX = null;
+
+  const wrapIndex = index => (index + products.length) % products.length;
+  const pad = value => String(value).padStart(2, "0");
+  function getVisibleOffsets() {
+    // Desktop: three complete cards in one horizontal row. Narrow screens: one large card.
+    return window.matchMedia("(max-width: 900px)").matches ? [0] : [-1, 0, 1];
+  }
+
+  function renderSlides() {
+    stage.replaceChildren();
+    offsets.forEach(offset => {
+      const productIndex = wrapIndex(activeIndex + offset);
+      const product = products[productIndex];
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `hero-carousel-card${offset === 0 ? " is-active" : ""}`;
+      card.dataset.position = String(offset);
+      card.dataset.productIndex = String(productIndex);
+      card.setAttribute("aria-label", offset === 0
+        ? `Open details for ${product.name}`
+        : `Move ${product.name} to the center of the catalog slider`);
+      card.setAttribute("aria-current", offset === 0 ? "true" : "false");
+      card.tabIndex = offset === 0 ? 0 : -1;
+
+      const photo = document.createElement("img");
+      photo.src = product.image || PHOTO_FALLBACK;
+      photo.alt = product.name;
+      photo.loading = offset === 0 ? "eager" : "lazy";
+      photo.decoding = "async";
+      photo.draggable = false;
+      photo.addEventListener("error", () => {
+        if (photo.src !== PHOTO_FALLBACK) photo.src = PHOTO_FALLBACK;
+      }, { once: true });
+
+      const caption = document.createElement("span");
+      caption.className = "hero-carousel-caption";
+      const title = document.createElement("strong");
+      title.textContent = product.shortName || product.name;
+      const category = document.createElement("small");
+      category.textContent = `${product.category || "ETHNIC WEAR"} · ${product.displayColor || "COLLECTION"}`;
+      caption.append(category, title);
+      card.append(photo, caption);
+      stage.appendChild(card);
+    });
+
+    count.textContent = `${pad(activeIndex + 1)} / ${pad(products.length)}`;
+    stage.setAttribute("aria-label", `Catalog ${activeIndex + 1} of ${products.length}: ${products[activeIndex].name}`);
+  }
+
+  function moveBy(step, fromUser = false) {
+    activeIndex = wrapIndex(activeIndex + step);
+    renderSlides();
+    if (fromUser) startAutoPlay();
+  }
+
+  function stopAutoPlay() {
+    if (autoTimer !== null) {
+      window.clearInterval(autoTimer);
+      autoTimer = null;
+    }
+  }
+
+  function startAutoPlay() {
+    stopAutoPlay();
+    if (reducedMotion || products.length < 2) return;
+    autoTimer = window.setInterval(() => {
+      if (!isPaused && !document.hidden) moveBy(1);
+    }, 3000);
+  }
+
+  previousButton.addEventListener("click", () => moveBy(-1, true));
+  nextButton.addEventListener("click", () => moveBy(1, true));
+
+  stage.addEventListener("click", event => {
+    const card = event.target.closest(".hero-carousel-card");
+    if (!card) return;
+    const clickedIndex = Number(card.dataset.productIndex);
+    if (!Number.isInteger(clickedIndex)) return;
+    if (clickedIndex !== activeIndex) {
+      activeIndex = clickedIndex;
+      renderSlides();
+      startAutoPlay();
+      return;
+    }
+    openCatalogDetails(products[activeIndex].id);
+  });
+
+  slider.addEventListener("mouseenter", () => { isPaused = true; });
+  slider.addEventListener("mouseleave", () => { isPaused = false; });
+  slider.addEventListener("focusin", () => { isPaused = true; });
+  slider.addEventListener("focusout", event => {
+    if (!slider.contains(event.relatedTarget)) isPaused = false;
+  });
+  slider.addEventListener("touchstart", event => {
+    touchStartX = event.changedTouches?.[0]?.clientX ?? null;
+  }, { passive: true });
+  slider.addEventListener("touchend", event => {
+    if (touchStartX === null) return;
+    const endX = event.changedTouches?.[0]?.clientX ?? touchStartX;
+    const distance = endX - touchStartX;
+    touchStartX = null;
+    if (Math.abs(distance) > 45) moveBy(distance > 0 ? -1 : 1, true);
+  }, { passive: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopAutoPlay();
+    else startAutoPlay();
+  });
+  window.addEventListener("resize", () => {
+    const nextOffsets = getVisibleOffsets();
+    if (nextOffsets.join(",") !== offsets.join(",")) {
+      offsets = nextOffsets;
+      renderSlides();
+    }
+  }, { passive: true });
+
+  renderSlides();
+  startAutoPlay();
+}
+
+initHeroCatalogSlider();
+
 // Wishlisted catalog IDs are stored locally on this device/browser.
 const WISHLIST_STORAGE_KEY = "kailuCreationWishlistV1";
 let wishlistIds = new Set();
