@@ -4088,15 +4088,6 @@ body.exit-confirm-open { overflow: hidden !important; }
   stroke-linecap:round;
   stroke-linejoin:round;
 }
-.hero-carousel-count {
-  min-width:48px;
-  color:#8b7757;
-  font-size:9px;
-  font-weight:800;
-  letter-spacing:1.5px;
-  text-align:center;
-  font-variant-numeric:tabular-nums;
-}
 @media(max-width:1100px) {
   .hero { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
   .hero-art.hero-catalog-slider { height:385px; }
@@ -4221,4 +4212,258 @@ body.exit-confirm-open { overflow: hidden !important; }
   .hero-carousel-card[data-position="1"] { left:58%;width:36%;height:73%; }
   .hero-carousel-card[data-position="2"] { left:81%;width:32%;height:60%; }
   .hero-carousel-card[data-position="3"] { left:120%;width:32%;height:54%; }
+}
+
+
+/* KAILU CREATION: expand the five-photo carousel to the marked desktop frame. */
+@media (min-width: 1101px) {
+  .hero-art.hero-catalog-slider {
+    width: min(1040px, 68vw);
+    max-width: none;
+    height: 470px;
+    margin-left: clamp(-320px, -19vw, -100px);
+    transform: translateX(clamp(0px, 6vw, 100px));
+  }
+  .hero-carousel-stage { height: 425px; }
+  .hero-carousel-controls { height: 45px; gap: 25px; }
+
+  .hero-carousel-card[data-position="-2"] { left: -7%; width: 23%; height: 66%; }
+  .hero-carousel-card[data-position="-1"] { left: 18%; width: 24%; height: 78%; }
+  .hero-carousel-card[data-position="0"] { left: 37%; width: 26%; height: 94%; }
+  .hero-carousel-card[data-position="1"] { left: 58%; width: 24%; height: 78%; }
+  .hero-carousel-card[data-position="2"] { left: 84%; width: 23%; height: 66%; }
+}
+
+/* Mid-size laptops and tablets: widen without letting the slider cover the copy. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .hero-art.hero-catalog-slider {
+    width: calc(100% + 140px);
+    max-width: 700px;
+    height: 390px;
+    margin-left: -140px;
+    transform: none;
+  }
+  .hero-carousel-stage { height: 350px; }
+  .hero-carousel-controls { height: 40px; gap: 22px; }
+  .hero-carousel-card[data-position="-2"] { left: -8%; width: 27%; height: 64%; }
+  .hero-carousel-card[data-position="-1"] { left: 12%; width: 30%; height: 78%; }
+  .hero-carousel-card[data-position="0"] { left: 34%; width: 34%; height: 94%; }
+  .hero-carousel-card[data-position="1"] { left: 58%; width: 30%; height: 78%; }
+  .hero-carousel-card[data-position="2"] { left: 82%; width: 27%; height: 64%; }
+}
+
+/* Phones: keep all five previews inside the viewport and retain swipe controls. */
+@media (max-width: 760px) {
+  .hero-art.hero-catalog-slider {
+    width: 100%;
+    max-width: 500px;
+    margin: 9px auto 0;
+    transform: none;
+  }
+  .hero-carousel-stage { width: 100%; }
+  .hero-carousel-controls { justify-content: center; gap: 28px; }
+}
+
+/* KAILU CREATION: enlarge the featured five-photo catalog slider to the requested frame. */
+@media (min-width: 1101px) {
+  .hero {
+    min-height: 700px;
+  }
+  .hero-art.hero-catalog-slider {
+    width: min(1160px, 74vw);
+    max-width: none;
+    height: 570px;
+    margin-left: clamp(-360px, -25vw, -130px);
+    transform: translateX(clamp(0px, 6vw, 100px));
+  }
+  .hero-carousel-stage {
+    height: 515px;
+  }
+  .hero-carousel-controls {
+    height: 55px;
+    gap: 28px;
+  }
+}
+
+/* Tablets and compact laptops: grow the display while keeping the text column usable. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .hero {
+    min-height: 660px;
+  }
+  .hero-art.hero-catalog-slider {
+    width: calc(100% + 170px);
+    max-width: 760px;
+    height: 480px;
+    margin-left: -170px;
+    transform: none;
+  }
+  .hero-carousel-stage {
+    height: 435px;
+  }
+  .hero-carousel-controls {
+    height: 45px;
+    gap: 24px;
+  }
+}
+
+/* Mobile: enlarge the slider without stretching portrait cards beyond their natural shape. */
+@media (max-width: 760px) {
+  .hero-art.hero-catalog-slider {
+    width: 100%;
+    max-width: 560px;
+    height: 360px;
+    margin: 12px auto 0;
+    transform: none;
+  }
+  .hero-carousel-stage {
+    width: 100%;
+    height: 315px;
+  }
+  .hero-carousel-controls {
+    height: 45px;
+    justify-content: center;
+    gap: 28px;
+  }
+  .hero-carousel-card[data-position="-2"] { left: -12%; width: 32%; height: 60%; }
+  .hero-carousel-card[data-position="-1"] { left: 5%; width: 39%; height: 76%; }
+  .hero-carousel-card[data-position="0"] { left: 28%; width: 44%; height: 91%; }
+  .hero-carousel-card[data-position="1"] { left: 56%; width: 39%; height: 76%; }
+  .hero-carousel-card[data-position="2"] { left: 80%; width: 32%; height: 60%; }
+}
+
+@media (max-width: 420px) {
+  .hero-art.hero-catalog-slider { height: 345px; }
+  .hero-carousel-stage { height: 300px; }
+  .hero-carousel-card[data-position="-2"] { left: -13%; width: 33%; height: 59%; }
+  .hero-carousel-card[data-position="-1"] { left: 4%; width: 40%; height: 74%; }
+  .hero-carousel-card[data-position="0"] { left: 27%; width: 46%; height: 90%; }
+  .hero-carousel-card[data-position="1"] { left: 56%; width: 40%; height: 74%; }
+  .hero-carousel-card[data-position="2"] { left: 80%; width: 33%; height: 59%; }
+}
+
+@media (max-width: 360px) {
+  .hero-art.hero-catalog-slider { height: 335px; }
+  .hero-carousel-stage { height: 290px; }
+  .hero-carousel-card[data-position="0"] { left: 26.5%; width: 47%; height: 90%; }
+}
+
+/* KAILU CREATION: increase the catalog slider's vertical size to match the marked red guide. */
+@media (min-width: 1101px) {
+  .hero {
+    min-height: 850px;
+  }
+  .hero-art.hero-catalog-slider {
+    height: 780px;
+    width: min(1160px, 74vw);
+    max-width: none;
+    margin-left: clamp(-360px, -25vw, -130px);
+    transform: translateX(clamp(0px, 6vw, 100px));
+  }
+  .hero-carousel-stage {
+    height: 720px;
+  }
+  .hero-carousel-controls {
+    height: 60px;
+    gap: 28px;
+  }
+  .hero-carousel-card[data-position="-2"] { left: -7%; width: 23%; height: 66%; }
+  .hero-carousel-card[data-position="-1"] { left: 16%; width: 27%; height: 78%; }
+  .hero-carousel-card[data-position="0"] { left: 35%; width: 30%; height: 94%; }
+  .hero-carousel-card[data-position="1"] { left: 57%; width: 27%; height: 78%; }
+  .hero-carousel-card[data-position="2"] { left: 84%; width: 23%; height: 66%; }
+}
+
+/* Tablet: taller portrait cards while preserving room for the hero copy. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .hero {
+    min-height: 790px;
+  }
+  .hero-art.hero-catalog-slider {
+    width: calc(100% + 170px);
+    max-width: 760px;
+    height: 700px;
+    margin-left: -170px;
+    transform: none;
+  }
+  .hero-carousel-stage { height: 645px; }
+  .hero-carousel-controls { height: 55px; gap: 24px; }
+  .hero-carousel-card[data-position="-2"] { left: -15%; width: 27%; height: 62%; }
+  .hero-carousel-card[data-position="-1"] { left: 5%; width: 34%; height: 78%; }
+  .hero-carousel-card[data-position="0"] { left: 30%; width: 40%; height: 94%; }
+  .hero-carousel-card[data-position="1"] { left: 61%; width: 34%; height: 78%; }
+  .hero-carousel-card[data-position="2"] { left: 88%; width: 27%; height: 62%; }
+}
+
+/* Mobile: scale the taller slider to the available screen width, with no horizontal overflow. */
+@media (max-width: 760px) {
+  .hero-art.hero-catalog-slider {
+    width: 100%;
+    max-width: 560px;
+    height: clamp(370px, 86vw, 460px);
+    margin: 12px auto 0;
+    transform: none;
+  }
+  .hero-carousel-stage {
+    width: 100%;
+    height: calc(100% - 48px);
+  }
+  .hero-carousel-controls {
+    height: 48px;
+    justify-content: center;
+    gap: 24px;
+  }
+  .hero-carousel-card[data-position="-2"] { left: -14%; width: 34%; height: 60%; }
+  .hero-carousel-card[data-position="-1"] { left: 3%; width: 40%; height: 77%; }
+  .hero-carousel-card[data-position="0"] { left: 26%; width: 48%; height: 93%; }
+  .hero-carousel-card[data-position="1"] { left: 57%; width: 40%; height: 77%; }
+  .hero-carousel-card[data-position="2"] { left: 80%; width: 34%; height: 60%; }
+}
+
+@media (max-width: 420px) {
+  .hero-art.hero-catalog-slider {
+    height: clamp(340px, 92vw, 390px);
+  }
+  .hero-carousel-stage { height: calc(100% - 44px); }
+  .hero-carousel-controls { height: 44px; gap: 20px; }
+  .hero-carousel-card[data-position="-2"] { left: -15%; width: 35%; height: 59%; }
+  .hero-carousel-card[data-position="-1"] { left: 1%; width: 42%; height: 75%; }
+  .hero-carousel-card[data-position="0"] { left: 25%; width: 50%; height: 92%; }
+  .hero-carousel-card[data-position="1"] { left: 57%; width: 42%; height: 75%; }
+  .hero-carousel-card[data-position="2"] { left: 80%; width: 35%; height: 59%; }
+}
+
+@media (max-width: 360px) {
+  .hero-carousel-card[data-position="-1"] { left: 0%; width: 43%; }
+  .hero-carousel-card[data-position="0"] { left: 24%; width: 52%; }
+  .hero-carousel-card[data-position="1"] { left: 57%; width: 43%; }
+}
+
+/* KAILU CREATION: trim the unused top and bottom bands marked in the reference screenshot.
+   Keep the full five-card slider and its controls intact on every screen size. */
+@media (min-width: 1101px) {
+  .hero {
+    min-height: 0 !important;
+    padding-top: 12px !important;
+    padding-bottom: 12px !important;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  .hero {
+    min-height: 0 !important;
+    padding-top: 12px !important;
+    padding-bottom: 12px !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .hero {
+    min-height: 0 !important;
+    padding-top: 14px !important;
+    padding-bottom: 12px !important;
+    gap: 6px !important;
+  }
+  .hero-art.hero-catalog-slider {
+    margin-top: 6px !important;
+  }
 }

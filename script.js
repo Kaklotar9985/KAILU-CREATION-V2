@@ -260,8 +260,7 @@ function initHeroCatalogSlider() {
   const stage = document.getElementById("heroCarouselStage");
   const previousButton = document.getElementById("heroCarouselPrev");
   const nextButton = document.getElementById("heroCarouselNext");
-  const count = document.getElementById("heroCarouselCount");
-  if (!slider || !stage || !previousButton || !nextButton || !count || !products.length) return;
+  if (!slider || !stage || !previousButton || !nextButton || !products.length) return;
 
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const animationDuration = 700;
@@ -272,12 +271,10 @@ function initHeroCatalogSlider() {
   let touchStartX = null;
 
   const wrapIndex = index => (index + products.length) % products.length;
-  const pad = value => String(value).padStart(2, "0");
   const visibleOffsets = [-2, -1, 0, 1, 2];
 
-  function updateCount() {
-    count.textContent = `${pad(activeIndex + 1)} / ${pad(products.length)}`;
-    stage.setAttribute("aria-label", `Catalog ${activeIndex + 1} of ${products.length}: ${products[activeIndex].name}`);
+  function updateStageLabel() {
+    stage.setAttribute("aria-label", `Featured catalog: ${products[activeIndex].name}`);
   }
 
   function setCardPosition(card, offset) {
@@ -325,7 +322,7 @@ function initHeroCatalogSlider() {
     stage.replaceChildren(...visibleOffsets.map(offset =>
       createCard(wrapIndex(activeIndex + offset), offset)
     ));
-    updateCount();
+    updateStageLabel();
   }
 
   function moveBy(step, fromUser = false) {
@@ -352,7 +349,7 @@ function initHeroCatalogSlider() {
         setCardPosition(card, oldOffset - direction);
       });
       setCardPosition(incoming, direction * 2);
-      updateCount();
+      updateStageLabel();
 
       window.setTimeout(() => {
         outgoing.remove();
