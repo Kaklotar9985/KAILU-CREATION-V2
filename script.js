@@ -685,7 +685,7 @@ function renderProducts() {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg>
           </button>
         </div>
-        <img class="catalog-photo" src="${product.image}" alt="${escapeHtml(product.name)}" role="button" tabindex="0" aria-label="Open full-size photo: ${escapeHtml(product.name)}" draggable="false">
+        <img class="catalog-photo" src="${product.image}" alt="${escapeHtml(product.name)}" role="button" tabindex="0" aria-label="Open catalog details: ${escapeHtml(product.name)}" draggable="false">
         <video class="catalog-video" data-main-video="${product.id}" controls muted preload="metadata" playsinline aria-label="${escapeHtml(product.name)} product video" hidden></video>
         <button class="gallery-next" type="button" aria-label="Next photo or video" data-gallery-next="${product.id}" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg></button>
       </div>
@@ -2549,9 +2549,19 @@ function moveLightboxPhoto(delta) {
   showLightboxItem(lightboxIndex + delta);
 }
 
-// Mobile tap fallback: open the full-screen viewer from a deliberate touch
-// without mistaking a swipe/scroll gesture for a photo tap. The following
-// synthetic click is ignored so one tap cannot open the viewer twice.
+// A catalog-card photo opens the product details popup. The full-screen
+// photo viewer remains available only after clicking the large image inside
+// that details popup (see openDetailPhotoLightbox above).
+function openCatalogDetailsFromPhoto(photo) {
+  const card = photo && photo.closest(".product-card");
+  const viewButton = card && card.querySelector("[data-view-catalog]");
+  if (!viewButton) return;
+  openCatalogDetails(Number(viewButton.dataset.viewCatalog));
+}
+
+// Mobile tap fallback: open details on a deliberate touch without mistaking
+// a swipe/scroll gesture for a photo tap. Ignore the synthetic click that
+// mobile browsers dispatch immediately after pointerup.
 let photoTouchStart = null;
 let lastTouchPhotoOpenedAt = 0;
 productGrid.addEventListener("pointerdown", event => {
@@ -2573,17 +2583,17 @@ productGrid.addEventListener("pointerup", event => {
   const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
   if (!photo || photo !== start.photo || photo.hidden || moved > 12) return;
   lastTouchPhotoOpenedAt = Date.now();
-  openPhotoLightbox(photo.closest(".product-card"), photo.currentSrc || photo.src);
+  openCatalogDetailsFromPhoto(photo);
 }, { passive: true });
 
 productGrid.addEventListener("click", event => {
   const target = event.target instanceof Element ? event.target : event.target?.parentElement;
   const clickedPhoto = target && target.closest(".catalog-photo");
   if (clickedPhoto && !clickedPhoto.hidden) {
-    // Touch browsers often dispatch click just after pointerup; avoid duplicate
-    // history entries/reopening after the pointer handler already opened it.
+    // Touch browsers dispatch a synthetic click after pointerup; avoid opening
+    // a second history entry for the same deliberate tap.
     if (Date.now() - lastTouchPhotoOpenedAt < 900) return;
-    openPhotoLightbox(clickedPhoto.closest(".product-card"), clickedPhoto.currentSrc || clickedPhoto.src);
+    openCatalogDetailsFromPhoto(clickedPhoto);
     return;
   }
   const photoButton = event.target.closest("[data-gallery-photo]");
@@ -2652,7 +2662,7 @@ productGrid.addEventListener("keydown", event => {
   const photo = target && target.closest(".catalog-photo");
   if (!photo || photo.hidden) return;
   event.preventDefault();
-  openPhotoLightbox(photo.closest(".product-card"), photo.currentSrc || photo.src);
+  openCatalogDetailsFromPhoto(photo);
 });
 
 productGrid.addEventListener("click", event => {

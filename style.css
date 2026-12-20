@@ -186,7 +186,7 @@ body.cart-open {
 
 
 /* Fullscreen catalog photo viewer */
-.catalog-photo { cursor: zoom-in; }
+.catalog-photo { cursor: pointer; }
 .photo-lightbox[hidden] { display:none !important; }
 .photo-lightbox {
   position:fixed; inset:0; z-index:10000;
@@ -1436,7 +1436,7 @@ body { background:#fff; color:var(--ink); }
   -webkit-user-select: none;
   user-select: none;
   -webkit-user-drag: none;
-  cursor: zoom-in;
+  cursor: pointer;
 }
 .product-image .catalog-photo:focus-visible {
   outline: 3px solid #bd8b45;
