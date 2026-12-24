@@ -1545,6 +1545,8 @@ async function sendWhatsAppOrder() {
   });
   const total = orderItems.reduce((sum, item) => sum + item.lineTotal, 0);
   const orderId = getOrCreatePendingOrderId();
+  // Preserve the customer's order submission time for the success summary.
+  const orderPlacedAt = new Date();
   const payload = new URLSearchParams({
     store: "KAILU CREATION™",
     customerName: name,
@@ -1600,7 +1602,11 @@ async function sendWhatsAppOrder() {
     }
     // The Apps Script has confirmed this exact Order ID. Show the success dialog
     // immediately, before analytics or optional cart/navigation work can fail.
-    const successShown = showKailuOrderSuccess(savedOrderId);
+    const successShown = showKailuOrderSuccess(savedOrderId, {
+      orderTime: orderPlacedAt,
+      customerName: name,
+      mobileNumber
+    });
     if (!successShown) {
       const successModal = $("#orderSuccessModal");
       if (!successModal) {
@@ -1698,15 +1704,48 @@ function hideKailuOrderSuccess() {
   document.body.classList.remove("success-modal-open");
 }
 
-function showKailuOrderSuccess(orderId) {
+function showKailuOrderSuccess(orderId, orderDetails = {}) {
   const confirmedOrderId = String(orderId || "").trim();
   const successModal = $("#orderSuccessModal");
   if (!confirmedOrderId || !successModal || !successModal.hidden || hasShownKailuOrderSuccess(confirmedOrderId)) {
     return false;
   }
 
-  // Make the success state visible first. Navigation history and focus are
-  // enhancements only and must not be able to prevent the confirmation.
+  // Fill the receipt details only after the server has verified this Order ID.
+  const orderTime = orderDetails.orderTime instanceof Date
+    ? orderDetails.orderTime
+    : new Date(orderDetails.orderTime || Date.now());
+  let formattedOrderTime = "—";
+  if (!Number.isNaN(orderTime.getTime())) {
+    try {
+      formattedOrderTime = `${new Intl.DateTimeFormat("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+        timeZone: "Asia/Kolkata"
+      }).format(orderTime)} IST`;
+    } catch (formatError) {
+      formattedOrderTime = orderTime.toLocaleString("en-IN");
+    }
+  }
+  const setSuccessDetail = (id, value) => {
+    const element = $("#" + id);
+    if (element) element.textContent = String(value || "—");
+  };
+  const cleanMobile = String(orderDetails.mobileNumber || "").replace(/\D/g, "");
+  const formattedMobile = cleanMobile.length === 10
+    ? `+91 ${cleanMobile.slice(0, 5)} ${cleanMobile.slice(5)}`
+    : cleanMobile;
+  setSuccessDetail("successOrderTime", formattedOrderTime);
+  setSuccessDetail("successOrderId", confirmedOrderId);
+  setSuccessDetail("successCustomerName", String(orderDetails.customerName || "").trim());
+  setSuccessDetail("successMobileNumber", formattedMobile);
+
+  // Make the success state visible only after the verified details are ready.
+  // Navigation history and focus are enhancements only and must not prevent it.
   successModal.dataset.orderId = confirmedOrderId;
   successModal.hidden = false;
   document.body.classList.add("success-modal-open");
