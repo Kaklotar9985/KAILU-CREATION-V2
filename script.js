@@ -1704,6 +1704,263 @@ function hideKailuOrderSuccess() {
   document.body.classList.remove("success-modal-open");
 }
 
+
+// Build a clean PNG version of the confirmed success popup. This uses Canvas
+// instead of an external screenshot library, so it also works when the site
+// is offline and does not capture the dimmed page or any browser annotations.
+let lastKailuReceiptImage = null;
+const kailuReceiptAutoDownloadAttempts = new Set();
+
+function createKailuReceiptImageDataUrl(details) {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas is not available.");
+
+  const W = 960;
+  const cardX = 48;
+  const cardW = 864;
+  const centerX = W / 2;
+
+  const roundRect = (x, y, w, h, r, fill, stroke) => {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  };
+
+  const wrapText = (text, maxWidth, font) => {
+    ctx.font = font;
+    const words = String(text || "—").split(/\s+/);
+    const lines = [];
+    let line = "";
+    words.forEach(word => {
+      const candidate = line ? `${line} ${word}` : word;
+      if (ctx.measureText(candidate).width <= maxWidth || !line) {
+        line = candidate;
+      } else {
+        lines.push(line);
+        line = word;
+      }
+    });
+    if (line) lines.push(line);
+    return lines.length ? lines : ["—"];
+  };
+
+  const titleFont = "bold 50px Georgia, 'Times New Roman', serif";
+  const introFont = "24px Arial, sans-serif";
+  const subtitleFont = "22px Arial, sans-serif";
+  const valueFont = "bold 22px Arial, sans-serif";
+  const labelFont = "600 20px Arial, sans-serif";
+
+  const rows = [
+    ["Order Time", details.orderTime],
+    ["Order ID", details.orderId],
+    ["Full Name", details.customerName],
+    ["Mobile Number", details.mobileNumber]
+  ].map(([label, value]) => ({
+    label,
+    value: String(value || "—"),
+    lines: wrapText(value || "—", 470, valueFont)
+  }));
+
+  const subtitleLines = wrapText(
+    "Your order request has been submitted successfully. Our team will contact you soon.",
+    740,
+    subtitleFont
+  );
+
+  const summaryY = 500 + Math.max(0, subtitleLines.length - 1) * 30;
+  const summaryX = 98;
+  const summaryW = 764;
+  const summaryPadX = 28;
+  let rowY = summaryY + 72;
+  rows.forEach(row => {
+    row.height = Math.max(60, row.lines.length * 29 + 24);
+    row.top = rowY;
+    rowY += row.height;
+  });
+  const summaryH = rowY - summaryY + 8;
+  const buttonY = summaryY + summaryH + 34;
+  const cardBottom = buttonY + 66 + 42;
+  const H = cardBottom + 42;
+  canvas.width = W;
+  canvas.height = H;
+
+  // Soft green page background and white receipt card.
+  ctx.fillStyle = "#edf4ef";
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.shadowColor = "rgba(18, 48, 36, 0.16)";
+  ctx.shadowBlur = 34;
+  ctx.shadowOffsetY = 12;
+  roundRect(cardX, 34, cardW, H - 68, 28, "#ffffff");
+  ctx.restore();
+
+  // Brand wordmark at the top.
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#9a875d";
+  ctx.font = "bold 16px Arial, sans-serif";
+  ctx.fillText("K A I L U   C R E A T I O N", centerX, 104);
+
+  // Green success icon.
+  const iconY = 198;
+  const gradient = ctx.createLinearGradient(centerX - 54, iconY - 54, centerX + 54, iconY + 54);
+  gradient.addColorStop(0, "#a6df20");
+  gradient.addColorStop(1, "#16a34a");
+  ctx.beginPath();
+  ctx.arc(centerX, iconY, 52, 0, Math.PI * 2);
+  ctx.fillStyle = gradient;
+  ctx.fill();
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 10;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(centerX - 23, iconY + 1);
+  ctx.lineTo(centerX - 7, iconY + 18);
+  ctx.lineTo(centerX + 27, iconY - 23);
+  ctx.stroke();
+
+  // Popup heading and confirmation message.
+  ctx.fillStyle = "#162f26";
+  ctx.font = titleFont;
+  ctx.textAlign = "center";
+  ctx.fillText("Order Request", centerX, 314);
+  ctx.fillText("Submitted!", centerX, 371);
+
+  ctx.fillStyle = "#5d6a63";
+  ctx.font = introFont;
+  ctx.fillText("Thank you for shopping with KAILU CREATION™.", centerX, 427);
+
+  ctx.font = subtitleFont;
+  subtitleLines.forEach((line, index) => {
+    ctx.fillText(line, centerX, 468 + index * 30);
+  });
+
+  // Order summary panel and its four dynamic rows.
+  roundRect(summaryX, summaryY, summaryW, summaryH, 18, "#f4f9f5", "#e1ece4");
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#718078";
+  ctx.font = "bold 15px Arial, sans-serif";
+  ctx.fillText("O R D E R   S U M M A R Y", summaryX + summaryPadX, summaryY + 42);
+
+  rows.forEach((row, index) => {
+    if (index > 0) {
+      ctx.strokeStyle = "#e1ebe4";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(summaryX + 22, row.top);
+      ctx.lineTo(summaryX + summaryW - 22, row.top);
+      ctx.stroke();
+    }
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#6b7971";
+    ctx.font = labelFont;
+    ctx.fillText(row.label, summaryX + summaryPadX, row.top + 37);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#173e30";
+    ctx.font = valueFont;
+    row.lines.forEach((line, lineIndex) => {
+      ctx.fillText(line, summaryX + summaryW - summaryPadX, row.top + 34 + lineIndex * 29);
+    });
+  });
+
+  // Include the same call-to-action visible in the live popup.
+  const buttonGradient = ctx.createLinearGradient(summaryX, buttonY, summaryX + summaryW, buttonY + 60);
+  buttonGradient.addColorStop(0, "#a6df20");
+  buttonGradient.addColorStop(1, "#16a34a");
+  roundRect(summaryX, buttonY, summaryW, 62, 12, buttonGradient);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 23px Arial, sans-serif";
+  ctx.fillText("Continue Shopping", centerX, buttonY + 40);
+
+  return canvas.toDataURL("image/png");
+}
+
+function saveKailuReceiptImage(useShareSheet) {
+  if (!lastKailuReceiptImage || !lastKailuReceiptImage.dataUrl) return false;
+
+  const receipt = lastKailuReceiptImage;
+  const dataUrlParts = receipt.dataUrl.split(",");
+  const mimeMatch = dataUrlParts[0].match(/:(.*?);/);
+  const mime = mimeMatch ? mimeMatch[1] : "image/png";
+  const binary = atob(dataUrlParts[1]);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  const blob = new Blob([bytes], { type: mime });
+
+  const downloadDirectly = () => {
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = receipt.fileName;
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+    return true;
+  };
+
+  // On phones that support file sharing, the manual fallback opens the native
+  // share sheet so the customer can choose Save Image / Save to Files.
+  if (useShareSheet && typeof File === "function" &&
+      typeof navigator.share === "function" && typeof navigator.canShare === "function") {
+    try {
+      const file = new File([blob], receipt.fileName, { type: mime });
+      if (navigator.canShare({ files: [file] })) {
+        navigator.share({
+          files: [file],
+          title: "KAILU CREATION Order Receipt",
+          text: `Order receipt ${receipt.orderId}`
+        }).catch(error => {
+          if (!error || error.name !== "AbortError") {
+            console.warn("KAILU: Native receipt sharing was unavailable.", error);
+          }
+        });
+        return true;
+      }
+    } catch (shareError) {
+      console.warn("KAILU: Could not open the native receipt share sheet.", shareError);
+    }
+  }
+
+  return downloadDirectly();
+}
+
+function autoDownloadKailuReceipt(orderId) {
+  const key = String(orderId || "").trim();
+  if (!key || kailuReceiptAutoDownloadAttempts.has(key)) return;
+  kailuReceiptAutoDownloadAttempts.add(key);
+
+  // A short delay lets the success dialog paint before the browser starts the
+  // PNG download. The visible Download Receipt Image button remains as fallback
+  // for browsers that block downloads not initiated by a direct tap.
+  window.setTimeout(() => {
+    try {
+      if (lastKailuReceiptImage && lastKailuReceiptImage.orderId === key) {
+        saveKailuReceiptImage(false);
+      }
+    } catch (downloadError) {
+      console.warn("KAILU: Automatic receipt image download could not be started.", downloadError);
+    }
+  }, 450);
+}
+
 function showKailuOrderSuccess(orderId, orderDetails = {}) {
   const confirmedOrderId = String(orderId || "").trim();
   const successModal = $("#orderSuccessModal");
@@ -1739,10 +1996,30 @@ function showKailuOrderSuccess(orderId, orderDetails = {}) {
   const formattedMobile = cleanMobile.length === 10
     ? `+91 ${cleanMobile.slice(0, 5)} ${cleanMobile.slice(5)}`
     : cleanMobile;
+  const cleanCustomerName = String(orderDetails.customerName || "").trim();
   setSuccessDetail("successOrderTime", formattedOrderTime);
   setSuccessDetail("successOrderId", confirmedOrderId);
-  setSuccessDetail("successCustomerName", String(orderDetails.customerName || "").trim());
+  setSuccessDetail("successCustomerName", cleanCustomerName);
   setSuccessDetail("successMobileNumber", formattedMobile);
+
+  // Prepare a downloadable PNG from the same server-confirmed order details.
+  // Failure to build or download the image must never affect order success.
+  try {
+    const safeOrderId = confirmedOrderId.replace(/[^a-z0-9_-]+/gi, "-").slice(0, 60) || "order";
+    lastKailuReceiptImage = {
+      orderId: confirmedOrderId,
+      fileName: `KAILU-CREATION-Receipt-${safeOrderId}.png`,
+      dataUrl: createKailuReceiptImageDataUrl({
+        orderTime: formattedOrderTime,
+        orderId: confirmedOrderId,
+        customerName: cleanCustomerName,
+        mobileNumber: formattedMobile
+      })
+    };
+  } catch (receiptError) {
+    lastKailuReceiptImage = null;
+    console.warn("KAILU: Order was saved, but the receipt image could not be prepared.", receiptError);
+  }
 
   // Make the success state visible only after the verified details are ready.
   // Navigation history and focus are enhancements only and must not prevent it.
@@ -1750,6 +2027,10 @@ function showKailuOrderSuccess(orderId, orderDetails = {}) {
   successModal.hidden = false;
   document.body.classList.add("success-modal-open");
   markKailuOrderSuccessShown(confirmedOrderId);
+
+  if (lastKailuReceiptImage && lastKailuReceiptImage.orderId === confirmedOrderId) {
+    autoDownloadKailuReceipt(confirmedOrderId);
+  }
 
   try {
     const successBackDelta = getKailuHistoryState().catalogId !== undefined ? 3 : 2;
@@ -1788,6 +2069,17 @@ function returnToCatalogList() {
 }
 if (continueShoppingSuccess) {
   continueShoppingSuccess.addEventListener("click", returnToCatalogList);
+}
+const downloadSuccessReceipt = $("#downloadSuccessReceipt");
+if (downloadSuccessReceipt) {
+  downloadSuccessReceipt.addEventListener("click", () => {
+    try {
+      saveKailuReceiptImage(true);
+    } catch (receiptDownloadError) {
+      console.warn("KAILU: Receipt download could not be started.", receiptDownloadError);
+      showToast("Receipt image could not be downloaded. Please try again.");
+    }
+  });
 }
 document.addEventListener("keydown", event => {
   const successModal = $("#orderSuccessModal");
