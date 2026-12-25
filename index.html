@@ -291,17 +291,7 @@
       <p>Are you sure you want to cancel this order?</p>
       <div class="tracking-cancel-reason-field">
         <label for="cancelOrderReason">Cancellation Reason <strong>*</strong></label>
-        <select id="cancelOrderReason" required>
-          <option value="">Select a reason</option>
-          <option value="No longer needed / Changed my mind">No longer needed / Changed my mind</option>
-          <option value="Incorrect size selected">Incorrect size selected</option>
-          <option value="Incorrect product selected">Incorrect product selected</option>
-          <option value="Incorrect address or mobile number">Incorrect address or mobile number</option>
-          <option value="Delivery is taking too long">Delivery is taking too long</option>
-          <option value="Purchased from another store">Purchased from another store</option>
-          <option value="Other">Other</option>
-        </select>
-        <textarea id="cancelOrderReasonDetails" rows="3" maxlength="500" placeholder="Enter the reason for cancellation..." hidden></textarea>
+        <input id="cancelOrderReason" type="text" name="cancelReason" maxlength="500" autocomplete="off" placeholder="Type your cancellation reason..." aria-describedby="cancelOrderMessage" required>
       </div>
       <p id="cancelOrderMessage" class="tracking-feedback" role="status" aria-live="polite"></p>
       <div class="tracking-confirm-actions">

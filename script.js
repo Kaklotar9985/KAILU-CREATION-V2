@@ -3,7 +3,7 @@
 // digits only. Example India: "919876543210" (no +, spaces, or hyphens).
 
 const WHATSAPP_NUMBER = "918160621151"; // Optional WhatsApp fallback
-const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz9XI52jl-DiSuHTQyFvQyOwAoW6kyLcHMQPj8asC6A_ANyQEcHXh005ix6olDBKzIV/exec" 
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyQAaQ1pJVHn_9F0Ybl6NJMJzuzmlk1E0QsDqPFvy80FH0TVQymFLHhU030g9h5a5qL/exec" 
 //"https://script.google.com/macros/s/AKfycbyIyoGbUmWSd3I164G45QWCnyz4FQcQiYgH5LMTnVYMg5DoH9dMh-6EljOoo4WqLmXSPw/exec";
 const CURRENCY = "INR";
 
@@ -3571,7 +3571,6 @@ const orderCancelConfirm = $("#orderCancelConfirm");
 const confirmCancelOrderButton = $("#confirmCancelOrder");
 const keepOrderButton = $("#keepOrderButton");
 const cancelOrderReason = $("#cancelOrderReason");
-const cancelOrderReasonDetails = $("#cancelOrderReasonDetails");
 const cancelOrderMessage = $("#cancelOrderMessage");
 let trackingIdentity = null;
 let trackingOrders = [];
@@ -4099,11 +4098,6 @@ function openCancelConfirmation(orderId) {
   }
   trackingCancelOrderId = orderId;
   if (cancelOrderReason) cancelOrderReason.value = "";
-  if (cancelOrderReasonDetails) {
-    cancelOrderReasonDetails.value = "";
-    cancelOrderReasonDetails.hidden = true;
-    cancelOrderReasonDetails.required = false;
-  }
   showTrackingMessage(cancelOrderMessage, "", false);
   orderCancelConfirm.hidden = false;
   document.body.classList.add("tracking-confirm-open");
@@ -4116,31 +4110,20 @@ function closeCancelConfirmation() {
   document.body.classList.remove("tracking-confirm-open");
   trackingCancelOrderId = "";
   if (cancelOrderReason) cancelOrderReason.value = "";
-  if (cancelOrderReasonDetails) {
-    cancelOrderReasonDetails.value = "";
-    cancelOrderReasonDetails.hidden = true;
-    cancelOrderReasonDetails.required = false;
-  }
   showTrackingMessage(cancelOrderMessage, "", false);
 }
 
 async function confirmOrderCancellation() {
   if (!trackingIdentity || !trackingCancelOrderId) return;
   const reason = String(cancelOrderReason?.value || "").trim();
-  const details = String(cancelOrderReasonDetails?.value || "").trim();
   if (!reason) {
-    showTrackingMessage(cancelOrderMessage, "Please select a cancellation reason.");
+    showTrackingMessage(cancelOrderMessage, "Please enter a cancellation reason.");
     cancelOrderReason?.focus();
     return;
   }
-  if (reason === "Other" && details.length < 3) {
-    showTrackingMessage(cancelOrderMessage, "Please enter the reason for cancellation.");
-    cancelOrderReasonDetails?.focus();
-    return;
-  }
-  if (details.length > 500) {
+  if (reason.length > 500) {
     showTrackingMessage(cancelOrderMessage, "The cancellation reason must be 500 characters or fewer.");
-    cancelOrderReasonDetails?.focus();
+    cancelOrderReason?.focus();
     return;
   }
 
@@ -4151,11 +4134,24 @@ async function confirmOrderCancellation() {
     const result = await trackingApiRequest("cancelOrder", {
       ...trackingIdentity,
       orderId: trackingCancelOrderId,
+      // Send the free-text reason under the current and compatibility field
+      // names. The current Apps Script reads cancelReason; the aliases make
+      // mixed/older integrations easier to diagnose during deployment.
       cancelReason: reason,
-      cancelReasonDetails: details
+      cancellationReason: reason,
+      reason: reason,
+      cancelReasonDetails: reason
     });
     if (!result?.ok) {
-      showTrackingMessage(cancelOrderMessage, result?.message || "The order could not be cancelled.");
+      const serverMessage = String(result?.message || "");
+      // This Gujarati message comes from the old deployed Apps Script, which
+      // still expects a dropdown option. A local website ZIP cannot update the
+      // deployed Web App, so give a precise deployment instruction instead.
+      const oldDropdownValidation = /કૃપા કરીને.*(?:ઓર્ડર|રદ|કારણ).*પસંદ|please select.*(?:cancellation|reason)/i.test(serverMessage);
+      const displayMessage = oldDropdownValidation
+        ? "Google Apps Script is still using the old dropdown validation. Update Code.gs with this ZIP and deploy a NEW Web App version (Manage deployments → Edit → New version). Then reload My Orders and try again."
+        : (serverMessage || "The order could not be cancelled.");
+      showTrackingMessage(cancelOrderMessage, displayMessage);
       return;
     }
     const refreshed = await trackingApiRequest("getOrders", trackingIdentity);
@@ -4309,13 +4305,7 @@ if (orderEditContent) {
     }
   });
 }
-if (cancelOrderReason) cancelOrderReason.addEventListener("change", () => {
-  const isOther = cancelOrderReason.value === "Other";
-  if (cancelOrderReasonDetails) {
-    cancelOrderReasonDetails.hidden = !isOther;
-    cancelOrderReasonDetails.required = isOther;
-    if (!isOther) cancelOrderReasonDetails.value = "";
-  }
+if (cancelOrderReason) cancelOrderReason.addEventListener("input", () => {
   showTrackingMessage(cancelOrderMessage, "", false);
 });
 if (confirmCancelOrderButton) confirmCancelOrderButton.addEventListener("click", confirmOrderCancellation);

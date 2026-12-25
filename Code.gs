@@ -750,21 +750,12 @@ function editCustomerOrder_(ss, sheet, customerOrders, order, p) {
 function cancelCustomerOrder_(sheet, order, p) {
   if (!orderCanBeChanged_(order)) throw new Error("This order can no longer be cancelled because shipping has started or it is already closed.");
 
-  const allowedReasons = [
-    "No longer needed / Changed my mind",
-    "Incorrect size selected",
-    "Incorrect product selected",
-    "Incorrect address or mobile number",
-    "Delivery is taking too long",
-    "Purchased from another store",
-    "Other"
-  ];
-  const reason = String((p && p.cancelReason) || "").trim();
-  const details = String((p && p.cancelReasonDetails) || "").trim();
-  if (allowedReasons.indexOf(reason) < 0) throw new Error("Please select a cancellation reason.");
-  if (details.length > 500) throw new Error("The cancellation reason must be 500 characters or fewer.");
-  if (reason === "Other" && details.length < 3) throw new Error("Please enter the reason for cancellation.");
-  const storedReason = details ? (reason + " — " + details) : reason;
+  // Accept a customer-written cancellation reason instead of fixed dropdown options.
+  // The aliases support requests from pages still using older field names.
+  const reason = String((p && (p.cancelReason || p.cancellationReason || p.reason || p.cancelReasonDetails)) || "").trim();
+  if (!reason) throw new Error("Please enter a cancellation reason.");
+  if (reason.length > 500) throw new Error("The cancellation reason must be 500 characters or fewer.");
+  const storedReason = reason;
 
   const map = getHeaderMap_(sheet);
   const statusColumn = getHeaderColumn_(map, "Order Status");
