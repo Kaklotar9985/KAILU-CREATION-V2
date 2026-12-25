@@ -3695,7 +3695,19 @@ function trackingItemImages(sku) {
   return images.length ? [...new Set(images)] : [PHOTO_FALLBACK];
 }
 
-const trackingProgressStages = ["New", "Order Received", "Order Confirmed", "Processing", "Packed", "Shipping", "Shipped", "Out for Delivery", "Delivered"];
+// Customer-facing order tracking uses four simple milestone stages. Older
+// internal statuses are grouped into the closest customer-visible milestone.
+const trackingProgressStages = ["New", "Order Confirmed", "Shipped", "Delivered"];
+
+function trackingCustomerStatus(status) {
+  const normalized = String(status || "").trim().toLowerCase();
+  if (normalized === "cancelled") return "Cancelled";
+  if (normalized === "new") return "New";
+  if (["order received", "order confirmed", "processing", "packed", "shipping"].includes(normalized)) return "Order Confirmed";
+  if (["shipped", "out for delivery"].includes(normalized)) return "Shipped";
+  if (normalized === "delivered") return "Delivered";
+  return "";
+}
 
 function trackingDisplayCancelReason(reason) {
   const raw = String(reason || "").trim();
@@ -3723,13 +3735,14 @@ function trackingStatusClass(status) {
 }
 
 function renderTrackingProgress(status) {
-  const normalized = String(status || "").trim().toLowerCase();
-  if (!normalized || normalized === "cancelled" || !trackingProgressStages.some(stage => stage.toLowerCase() === normalized)) {
-    return normalized === "cancelled"
-      ? '<div class="tracking-no-status">This order has been cancelled.</div>'
-      : '<div class="tracking-no-status">No status update is available.</div>';
+  const customerStatus = trackingCustomerStatus(status);
+  if (customerStatus === "Cancelled") {
+    return '<div class="tracking-no-status">This order has been cancelled.</div>';
   }
-  const currentIndex = trackingProgressStages.findIndex(stage => stage.toLowerCase() === normalized);
+  if (!customerStatus) {
+    return '<div class="tracking-no-status">No status update is available.</div>';
+  }
+  const currentIndex = trackingProgressStages.indexOf(customerStatus);
   return `<div class="tracking-progress-wrap"><div class="tracking-progress" aria-label="Order progress">${trackingProgressStages.map((stage, index) => {
     const className = index < currentIndex ? "is-complete" : index === currentIndex ? "is-current" : "";
     return `<div class="tracking-progress-step ${className}"><span class="tracking-progress-dot" aria-hidden="true"></span><span>${escapeHtml(stage)}</span></div>`;
@@ -3750,8 +3763,13 @@ function renderTrackingOrders() {
   if (!trackingOrdersList) return;
   trackingOrdersList.innerHTML = trackingOrders.map(order => {
     const status = String(order.status || "").trim();
-    const statusText = status || "Status update not available";
-    const editable = ["new", "order received", "order confirmed", "processing", "packed"].includes(status.toLowerCase()) && !String(order.awbId || "").trim();
+    const statusLower = status.toLowerCase();
+    const isDelivered = statusLower === "delivered";
+    const customerStatus = trackingCustomerStatus(status);
+    const statusText = customerStatus || status || "Status update not available";
+    const statusClass = statusText === "Status update not available" ? "status-unavailable" : trackingStatusClass(statusText);
+    const awbId = String(order.awbId || "").trim();
+    const editable = ["new", "order received", "order confirmed", "processing", "packed"].includes(statusLower) && !awbId;
     const items = Array.isArray(order.items) ? order.items : [];
     const itemMarkup = items.map(item => {
       const images = trackingItemImages(item.sku);
@@ -3763,21 +3781,10 @@ function renderTrackingOrders() {
           <div class="tracking-item-price">${escapeHtml(priceText)}</div></div>
       </article>`;
     }).join("") || '<p class="tracking-no-status">No item details are available for this order.</p>';
-    return `<article class="tracking-order-card" data-order-id="${escapeHtml(order.orderId)}">
-      <div class="tracking-order-top"><div><div class="tracking-order-id">${escapeHtml(order.orderId)}</div><div class="tracking-order-date">${escapeHtml(order.orderDate || "Date not available")}</div></div><span class="tracking-status-badge ${trackingStatusClass(status)}">${escapeHtml(statusText)}</span></div>
-      ${renderTrackingProgress(status)}
-      <div class="tracking-order-items">${itemMarkup}</div>
-      <div class="tracking-order-info">
-        <div class="tracking-info-block"><strong>Payment Method</strong><span>${escapeHtml(order.paymentMethod || "—")}</span></div>
-        <div class="tracking-info-block"><strong>Delivery Address</strong><span>${escapeHtml(trackingOrderAddress(order))}</span></div>
-        <div class="tracking-info-block"><strong>Customer</strong><span>${escapeHtml(order.customerName || "—")} · ${escapeHtml(order.mobileNumber || "—")}</span></div>
-        ${order.awbId ? `<div class="tracking-info-block"><strong>AWB ID</strong><span>${escapeHtml(order.awbId)}</span></div>` : ""}
-      </div>
-      <div class="tracking-order-total"><span>Order Total</span><strong>${trackingMoney(order.total)}</strong></div>
-      ${status.toLowerCase() === "cancelled" && order.cancelReason ? `<div class="tracking-cancel-reason"><strong>Cancellation Reason:</strong><span>${escapeHtml(trackingDisplayCancelReason(order.cancelReason))}</span></div>` : ""}
-      ${editable ? `<div class="tracking-order-actions"><button class="tracking-edit-button" type="button" data-edit-order="${escapeHtml(order.orderId)}">Edit Order</button><button class="tracking-cancel-button" type="button" data-cancel-order="${escapeHtml(order.orderId)}">Cancel Order</button></div>` : `<div class="tracking-disabled-note">${order.awbId ? "An AWB ID has been assigned" : status.toLowerCase() === "cancelled" ? "The order has already been cancelled" : "Shipping has started"} Edit and Cancel are unavailable.</div>`}
-      ${status.toLowerCase() === "delivered" ? (Number(order.rating) >= 1 && Number(order.rating) <= 5
-        ? `<section class="tracking-review-saved"><div class="tracking-review-saved-head"><strong>Your Rating</strong><span class="tracking-review-stars" aria-label="${Number(order.rating)} out of 5 stars">${"★".repeat(Number(order.rating))}${"☆".repeat(5 - Number(order.rating))}</span></div>${order.feedback ? `<p>${escapeHtml(order.feedback)}</p>` : `<p>No feedback provided.</p>`}<small>${escapeHtml(order.feedbackDate || "")}</small></section>`
+
+    const reviewMarkup = isDelivered
+      ? (Number(order.rating) >= 1 && Number(order.rating) <= 5
+        ? `<section class="tracking-review-saved"><div class="tracking-review-saved-head"><strong>Your Rating</strong><span class="tracking-review-stars" aria-label="${Number(order.rating)} out of 5 stars">${"★".repeat(Number(order.rating))}${"☆".repeat(5 - Number(order.rating))}</span></div><p>${order.feedback ? escapeHtml(order.feedback) : "No feedback provided."}</p><small>${escapeHtml(order.feedbackDate || "")}</small></section>`
         : `<section class="tracking-review-panel"><h4>Share Your Experience</h4><p>Have you received your order? Rate your experience from 1 to 5 stars.</p><form class="tracking-review-form" data-review-order="${escapeHtml(order.orderId)}">
           <fieldset class="tracking-rating-field"><legend>Select a Rating</legend><div class="tracking-rating-options">
             ${[1,2,3,4,5].map(value => `<label><input type="radio" name="rating" value="${value}" required><span aria-hidden="true">★</span><em>${value}</em></label>`).join("")}
@@ -3785,7 +3792,25 @@ function renderTrackingOrders() {
           <label class="tracking-review-label">Feedback (Optional)<textarea name="feedback" rows="3" maxlength="1000" placeholder="Write your feedback here..."></textarea></label>
           <button class="tracking-primary-button tracking-review-submit" type="submit">Submit Rating & Feedback</button>
           <p class="tracking-review-message" role="status" aria-live="polite"></p>
-        </form></section>`) : ""}
+        </form></section>`)
+      : "";
+
+    return `<article class="tracking-order-card" data-order-id="${escapeHtml(order.orderId)}">
+      <div class="tracking-order-top"><div><div class="tracking-order-id">${escapeHtml(order.orderId)}</div><div class="tracking-order-date">${escapeHtml(order.orderDate || "Date not available")}</div></div><span class="tracking-status-badge ${statusClass}">${escapeHtml(statusText)}</span></div>
+      ${renderTrackingProgress(status)}
+      <div class="tracking-order-content">
+        <div class="tracking-order-items">${itemMarkup}</div>
+        <aside class="tracking-order-side-panel" aria-label="Order details">
+          <div class="tracking-order-info">
+            <div class="tracking-info-block"><strong>Payment Method</strong><span>${escapeHtml(order.paymentMethod || "—")}</span></div>
+            ${awbId ? `<div class="tracking-info-block tracking-awb-block"><strong>AWB ID</strong><div class="tracking-awb-row"><span class="tracking-awb-value">${escapeHtml(awbId)}</span><button class="tracking-awb-copy" type="button" data-copy-awb="${escapeHtml(awbId)}" aria-label="Copy AWB ID" title="Copy AWB ID"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="8" y="8" width="11" height="13" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h3"></path></svg></button></div><a class="tracking-shadowfax-link" href="https://www.shadowfax.in/track" target="_blank" rel="noopener noreferrer">Track on Shadowfax ↗</a></div>` : ""}
+          </div>
+          ${reviewMarkup}
+        </aside>
+      </div>
+      <div class="tracking-order-total"><span>Order Total</span><strong>${trackingMoney(order.total)}</strong></div>
+      ${statusLower === "cancelled" && order.cancelReason ? `<div class="tracking-cancel-reason"><strong>Cancellation Reason:</strong><span>${escapeHtml(trackingDisplayCancelReason(order.cancelReason))}</span></div>` : ""}
+      ${editable ? `<div class="tracking-order-actions"><button class="tracking-edit-button" type="button" data-edit-order="${escapeHtml(order.orderId)}">Edit Order</button><button class="tracking-cancel-button" type="button" data-cancel-order="${escapeHtml(order.orderId)}">Cancel Order</button></div>` : `<div class="tracking-disabled-note">${statusLower === "cancelled" ? "The order has already been cancelled." : isDelivered ? "This order has been delivered. Edit and Cancel are unavailable." : (awbId || ["shipping", "shipped", "out for delivery"].includes(statusLower)) ? "Shipping has started. Edit and Cancel are unavailable." : "Order changes are unavailable."}</div>`}
     </article>`;
   }).join("");
 }
@@ -4102,14 +4127,40 @@ if (trackingChangeCustomer) trackingChangeCustomer.addEventListener("click", () 
   showTrackingMessage(trackingVerifyMessage, "");
   $("#trackingCustomerName")?.focus({ preventScroll: true });
 });
+async function copyTrackingAwb(button) {
+  const awbId = String(button?.dataset.copyAwb || "").trim();
+  if (!awbId) return;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(awbId);
+    } else {
+      const field = document.createElement("textarea");
+      field.value = awbId;
+      field.setAttribute("readonly", "");
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      field.select();
+      const copied = document.execCommand("copy");
+      field.remove();
+      if (!copied) throw new Error("Clipboard copy failed");
+    }
+    showToast("AWB ID copied successfully.");
+  } catch (error) {
+    window.prompt("Copy this AWB ID:", awbId);
+  }
+}
+
 if (trackingOrdersList) {
   trackingOrdersList.addEventListener("submit", submitOrderFeedback);
   trackingOrdersList.addEventListener("click", event => {
     const target = event.target instanceof Element ? event.target : event.target?.parentElement;
     const editButton = target?.closest("[data-edit-order]");
     const cancelButton = target?.closest("[data-cancel-order]");
+    const copyAwbButton = target?.closest("[data-copy-awb]");
     if (editButton) openOrderEdit(editButton.dataset.editOrder);
     if (cancelButton) openCancelConfirmation(cancelButton.dataset.cancelOrder);
+    if (copyAwbButton) copyTrackingAwb(copyAwbButton);
   });
   trackingOrdersList.addEventListener("error", event => {
     const image = event.target;

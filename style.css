@@ -3808,12 +3808,12 @@ body.exit-confirm-open { overflow: hidden !important; }
 .tracking-order-date{margin-top:4px;color:#7b817b;font-size:10px}
 .tracking-status-badge{display:inline-flex;align-items:center;justify-content:center;max-width:48%;padding:6px 9px;border:1px solid #d8e4dc;border-radius:30px;background:#edf5ef;color:#245b42;font-size:10px;font-weight:800;text-align:center}
 .tracking-status-badge.status-cancelled{border-color:#f0d1ce;background:#fff0ee;color:#a43d36}
-.tracking-status-badge.status-shipping,.tracking-status-badge.status-shipped,.tracking-status-badge.status-out-for-delivery{border-color:#cbdcf1;background:#eff5fc;color:#315c89}
-.tracking-status-badge.status-packed,.tracking-status-badge.status-processing{border-color:#ead9b4;background:#fbf5e7;color:#8a6427}
+.tracking-status-badge.status-shipped{border-color:#cbdcf1;background:#eff5fc;color:#315c89}
+.tracking-status-badge.status-order-confirmed{border-color:#ead9b4;background:#fbf5e7;color:#8a6427}
 .tracking-status-badge.status-unavailable{border-color:#e2e0db;background:#f4f3f0;color:#6b6c68}
 .tracking-progress-wrap{padding:14px 16px 10px;border-bottom:1px solid #f0ece5}
-.tracking-progress{display:flex;gap:0;overflow-x:auto;padding:3px 0 8px;scrollbar-width:thin}
-.tracking-progress-step{position:relative;display:flex;flex:0 0 88px;flex-direction:column;align-items:center;gap:6px;color:#a1a59e;text-align:center;font-size:9px;line-height:1.25}
+.tracking-progress{display:flex;gap:0;overflow-x:hidden;padding:3px 0 8px;scrollbar-width:thin}
+.tracking-progress-step{position:relative;display:flex;flex:1 1 25%;min-width:0;flex-direction:column;align-items:center;gap:6px;color:#a1a59e;text-align:center;font-size:9px;line-height:1.25}
 .tracking-progress-step:before{position:absolute;top:7px;left:-50%;width:100%;height:2px;background:#e5e3dc;content:""}
 .tracking-progress-step:first-child:before{display:none}
 .tracking-progress-dot{position:relative;z-index:1;width:15px;height:15px;border:2px solid #dedbd2;border-radius:50%;background:#fff}
@@ -3834,6 +3834,11 @@ body.exit-confirm-open { overflow: hidden !important; }
 .tracking-info-block{min-width:0}
 .tracking-info-block strong{display:block;margin-bottom:4px;color:#8b7658;font-size:9px;letter-spacing:.7px;text-transform:uppercase}
 .tracking-info-block span{display:block;color:#435048;font-size:10px;line-height:1.55;overflow-wrap:anywhere}
+.tracking-awb-block{grid-column:1/-1}
+.tracking-awb-row{display:flex;align-items:center;gap:9px;min-width:0}
+.tracking-awb-row .tracking-awb-value{display:block;min-width:0;flex:1;color:#263d32;font-size:11px;font-weight:800;letter-spacing:.25px;overflow-wrap:anywhere}
+.tracking-awb-copy{flex:0 0 auto;min-height:29px;padding:5px 12px;border:1px solid #d9e4dc;border-radius:6px;background:#f1f7f2;color:#245b42;font-size:10px;font-weight:800;cursor:pointer}
+.tracking-shadowfax-link{display:inline-flex;margin-top:7px;color:#315c89;font-size:10px;font-weight:800;text-decoration:underline;text-underline-offset:2px}
 .tracking-order-total{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-top:1px solid #eee7dc;color:#46544a;font-size:12px}
 .tracking-order-total strong{color:#143d32;font-size:17px}
 .tracking-order-actions{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 15px}
@@ -4514,5 +4519,142 @@ body.exit-confirm-open { overflow: hidden !important; }
   }
   .hero-art.hero-catalog-slider {
     margin-top: 6px !important;
+  }
+}
+
+/* KAILU CREATION — My Orders: place payment, AWB and delivered rating beside the products. */
+.tracking-order-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(255px, .68fr);
+  align-items: stretch;
+  border-bottom: 1px solid #f0ece5;
+}
+.tracking-order-content .tracking-order-items {
+  min-width: 0;
+  align-content: start;
+}
+.tracking-order-side-panel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 15px;
+  padding: 15px 16px;
+  border-left: 1px solid #f0ece5;
+  background: #fffdfa;
+}
+.tracking-order-side-panel .tracking-order-info {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.tracking-order-side-panel .tracking-awb-block {
+  grid-column: auto;
+}
+.tracking-order-side-panel .tracking-awb-row {
+  gap: 8px;
+}
+.tracking-order-side-panel .tracking-awb-value {
+  overflow-wrap: anywhere;
+}
+.tracking-order-side-panel .tracking-awb-copy {
+  display: inline-grid;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #d9e4dc;
+  border-radius: 7px;
+  background: #f1f7f2;
+  color: #245b42;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+.tracking-order-side-panel .tracking-awb-copy:hover {
+  transform: translateY(-1px);
+  border-color: #a9c8b5;
+  background: #e6f1e9;
+}
+.tracking-order-side-panel .tracking-awb-copy svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tracking-order-side-panel .tracking-review-panel,
+.tracking-order-side-panel .tracking-review-saved {
+  margin: 0;
+  padding: 0;
+}
+.tracking-order-side-panel .tracking-review-saved {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+  border: 0;
+  background: transparent;
+}
+.tracking-order-side-panel .tracking-review-saved-head {
+  display: contents;
+}
+.tracking-order-side-panel .tracking-review-saved-head strong {
+  grid-column: 1;
+  grid-row: 1;
+  color: #405247;
+  font-size: 11px;
+}
+.tracking-order-side-panel .tracking-review-stars {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-size: 19px;
+}
+.tracking-order-side-panel .tracking-review-saved p {
+  grid-column: 1;
+  grid-row: 2;
+}
+.tracking-order-side-panel .tracking-review-saved small {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+.tracking-order-side-panel .tracking-review-panel > p {
+  margin-bottom: 10px;
+}
+@media (max-width: 650px) {
+  .tracking-order-content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tracking-order-side-panel {
+    gap: 13px;
+    padding: 13px 12px;
+    border-top: 1px solid #f0ece5;
+    border-left: 0;
+  }
+  .tracking-order-side-panel .tracking-order-info {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .tracking-order-side-panel .tracking-awb-block {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 390px) {
+  .tracking-order-side-panel .tracking-order-info {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tracking-order-side-panel .tracking-awb-block {
+    grid-column: auto;
+  }
+  .tracking-order-side-panel .tracking-review-stars {
+    font-size: 17px;
+    letter-spacing: 1px;
   }
 }
