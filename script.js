@@ -1891,7 +1891,7 @@ function createKailuReceiptImageDataUrl(details) {
   return canvas.toDataURL("image/png");
 }
 
-function saveKailuReceiptImage(useShareSheet) {
+function saveKailuReceiptImage() {
   if (!lastKailuReceiptImage || !lastKailuReceiptImage.dataUrl) return false;
 
   const receipt = lastKailuReceiptImage;
@@ -1903,43 +1903,21 @@ function saveKailuReceiptImage(useShareSheet) {
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
   const blob = new Blob([bytes], { type: mime });
 
-  const downloadDirectly = () => {
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = receipt.fileName;
-    link.style.display = "none";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
-    return true;
-  };
-
-  // On phones that support file sharing, the manual fallback opens the native
-  // share sheet so the customer can choose Save Image / Save to Files.
-  if (useShareSheet && typeof File === "function" &&
-      typeof navigator.share === "function" && typeof navigator.canShare === "function") {
-    try {
-      const file = new File([blob], receipt.fileName, { type: mime });
-      if (navigator.canShare({ files: [file] })) {
-        navigator.share({
-          files: [file],
-          title: "KAILU CREATION Order Receipt",
-          text: `Order receipt ${receipt.orderId}`
-        }).catch(error => {
-          if (!error || error.name !== "AbortError") {
-            console.warn("KAILU: Native receipt sharing was unavailable.", error);
-          }
-        });
-        return true;
-      }
-    } catch (shareError) {
-      console.warn("KAILU: Could not open the native receipt share sheet.", shareError);
-    }
-  }
-
-  return downloadDirectly();
+  // Always download the PNG directly. Do not call navigator.share() here:
+  // that opens the operating-system Share sheet instead of saving the receipt.
+  // This function is also called by the visible button, preserving the user's
+  // tap gesture required by browsers that restrict programmatic downloads.
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = receipt.fileName;
+  link.rel = "noopener";
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+  return true;
 }
 
 function autoDownloadKailuReceipt(orderId) {
@@ -1953,7 +1931,7 @@ function autoDownloadKailuReceipt(orderId) {
   window.setTimeout(() => {
     try {
       if (lastKailuReceiptImage && lastKailuReceiptImage.orderId === key) {
-        saveKailuReceiptImage(false);
+        saveKailuReceiptImage();
       }
     } catch (downloadError) {
       console.warn("KAILU: Automatic receipt image download could not be started.", downloadError);
@@ -2074,7 +2052,7 @@ const downloadSuccessReceipt = $("#downloadSuccessReceipt");
 if (downloadSuccessReceipt) {
   downloadSuccessReceipt.addEventListener("click", () => {
     try {
-      saveKailuReceiptImage(true);
+      saveKailuReceiptImage();
     } catch (receiptDownloadError) {
       console.warn("KAILU: Receipt download could not be started.", receiptDownloadError);
       showToast("Receipt image could not be downloaded. Please try again.");
