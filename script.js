@@ -3,7 +3,7 @@
 // digits only. Example India: "919876543210" (no +, spaces, or hyphens).
 
 const WHATSAPP_NUMBER = "918160621151"; // Optional WhatsApp fallback
-const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyQAaQ1pJVHn_9F0Ybl6NJMJzuzmlk1E0QsDqPFvy80FH0TVQymFLHhU030g9h5a5qL/exec" 
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz9XI52jl-DiSuHTQyFvQyOwAoW6kyLcHMQPj8asC6A_ANyQEcHXh005ix6olDBKzIV/exec" 
 //"https://script.google.com/macros/s/AKfycbyIyoGbUmWSd3I164G45QWCnyz4FQcQiYgH5LMTnVYMg5DoH9dMh-6EljOoo4WqLmXSPw/exec";
 const CURRENCY = "INR";
 
@@ -3926,9 +3926,106 @@ function renderTrackingOrders() {
       </div>
       <div class="tracking-order-total"><span>Order Total</span><strong>${trackingMoney(order.total)}</strong></div>
       ${statusLower === "cancelled" && order.cancelReason ? `<div class="tracking-cancel-reason"><strong>Cancellation Reason:</strong><span>${escapeHtml(trackingDisplayCancelReason(order.cancelReason))}</span></div>` : ""}
-      ${editable ? `<div class="tracking-order-actions"><button class="tracking-edit-button" type="button" data-edit-order="${escapeHtml(order.orderId)}">Edit Order</button><button class="tracking-cancel-button" type="button" data-cancel-order="${escapeHtml(order.orderId)}">Cancel Order</button></div>` : `<div class="tracking-disabled-note">${statusLower === "cancelled" ? "The order has already been cancelled." : isDelivered ? "This order has been delivered. Edit and Cancel are unavailable." : (awbId || ["shipping", "shipped", "out for delivery"].includes(statusLower)) ? "Shipping has started. Edit and Cancel are unavailable." : "Order changes are unavailable."}</div>`}
+      ${statusLower === "cancelled"
+        ? `<div class="tracking-order-actions tracking-cancelled-actions"><button class="tracking-reorder-button" type="button" data-reorder-order="${escapeHtml(order.orderId)}">↻ Re Order</button></div>`
+        : editable
+          ? `<div class="tracking-order-actions"><button class="tracking-edit-button" type="button" data-edit-order="${escapeHtml(order.orderId)}">Edit Order</button><button class="tracking-cancel-button" type="button" data-cancel-order="${escapeHtml(order.orderId)}">Cancel Order</button></div>`
+          : `<div class="tracking-disabled-note">${isDelivered ? "This order has been delivered. Edit and Cancel are unavailable." : (awbId || ["shipping", "shipped", "out for delivery"].includes(statusLower)) ? "Shipping has started. Edit and Cancel are unavailable." : "Order changes are unavailable."}</div>`}
     </article>`;
   }).join("");
+}
+
+function reorderCancelledOrder(orderId) {
+  const order = trackingOrders.find(item => String(item.orderId) === String(orderId));
+  if (!order || String(order.status || "").trim().toLowerCase() !== "cancelled") {
+    showToast("This order is not available for re-order.");
+    return;
+  }
+
+  const items = Array.isArray(order.items) ? order.items : [];
+  if (!items.length) {
+    showToast("This order does not contain product details to re-order.");
+    return;
+  }
+
+  // Resolve and validate every item before changing the cart. A re-order must
+  // never partially add products when one of the original variants is missing.
+  const requestedItems = [];
+  const requestedByVariant = new Map();
+  for (const item of items) {
+    const product = trackingProductForSku(item.sku);
+    if (!product) {
+      showToast(`${item.productName || item.sku || "A product"} is no longer available in the catalog.`);
+      return;
+    }
+
+    const requestedSize = String(item.size || "").trim();
+    let variant = (product.variants || []).find(candidate =>
+      String(candidate.size || "").trim().toLowerCase() === requestedSize.toLowerCase()
+    );
+    if (!variant && item.sku) {
+      variant = (product.variants || []).find(candidate =>
+        String(candidate.sku || "").trim().toLowerCase() === String(item.sku).trim().toLowerCase()
+      );
+    }
+    if (!variant || !String(variant.size || "").trim()) {
+      showToast(`${product.name}: the original size is no longer available. Please select a size from the catalog.`);
+      return;
+    }
+
+    const size = String(variant.size).trim();
+    const quantity = Math.max(1, Math.floor(Number(item.quantity) || 1));
+    const key = `${product.id}::${size.toLowerCase()}`;
+    const previous = requestedByVariant.get(key);
+    if (previous) previous.quantity += quantity;
+    else requestedByVariant.set(key, { product, size, quantity });
+    requestedItems.push({ product, size, quantity });
+  }
+
+  // Include units already in the customer's cart when checking live stock.
+  for (const entry of requestedByVariant.values()) {
+    const available = getVariantInventory(entry.product, entry.size);
+    const alreadyInCart = getCartVariantCount(entry.product.id, entry.size);
+    if (available <= 0 || alreadyInCart + entry.quantity > available) {
+      const remaining = Math.max(0, available - alreadyInCart);
+      showToast(available <= 0
+        ? `${entry.product.name} / ${entry.size}: Out of Stock.`
+        : `Only ${remaining} more unit(s) of ${entry.product.name} in size ${entry.size} are available.`);
+      return;
+    }
+  }
+
+  const nextCart = { ...cart };
+  const nextSizes = {};
+  Object.entries(cartUnitSizes).forEach(([id, sizes]) => {
+    nextSizes[id] = Array.isArray(sizes) ? sizes.slice() : [];
+  });
+  requestedItems.forEach(({ product, size, quantity }) => {
+    const id = String(product.id);
+    nextCart[id] = Number(nextCart[id] || 0) + quantity;
+    if (!Array.isArray(nextSizes[id])) nextSizes[id] = [];
+    for (let unit = 0; unit < quantity; unit += 1) nextSizes[id].push(size);
+  });
+
+  cart = nextCart;
+  Object.keys(cartUnitSizes).forEach(id => delete cartUnitSizes[id]);
+  Object.entries(nextSizes).forEach(([id, sizes]) => { cartUnitSizes[id] = sizes; });
+  renderCart();
+
+  // Replace My Orders with Cart in the UI history so browser Back returns to
+  // the storefront rather than reopening the cancelled order list.
+  const nextHistoryState = {
+    ...getKailuHistoryState(),
+    kailuApp: true,
+    kailuUI: "cart",
+    kailuBase: false,
+    kailuExitGuard: false
+  };
+  delete nextHistoryState.kailuOrderId;
+  setKailuHistoryState(nextHistoryState);
+  hideMyOrdersModal({ fromPopstate: true });
+  openCart({ fromHistory: true });
+  showToast("Cancelled order items added to your cart. Please review your order and delivery details.");
 }
 
 function showOrderEditModal(options = {}) {
@@ -4270,9 +4367,11 @@ if (trackingOrdersList) {
     const target = event.target instanceof Element ? event.target : event.target?.parentElement;
     const editButton = target?.closest("[data-edit-order]");
     const cancelButton = target?.closest("[data-cancel-order]");
+    const reorderButton = target?.closest("[data-reorder-order]");
     const copyAwbButton = target?.closest("[data-copy-awb]");
     if (editButton) openOrderEdit(editButton.dataset.editOrder);
     if (cancelButton) openCancelConfirmation(cancelButton.dataset.cancelOrder);
+    if (reorderButton) reorderCancelledOrder(reorderButton.dataset.reorderOrder);
     if (copyAwbButton) copyTrackingAwb(copyAwbButton);
   });
   trackingOrdersList.addEventListener("error", event => {
