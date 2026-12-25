@@ -36,7 +36,7 @@
   <link rel="icon" type="image/png" href="images/kailu-logo-mark-tm.webp">
   <meta property="og:title" content="KAILU CREATION™ | Your Style, Our Creation">
   <meta property="og:image" content="images/kailu-logo-transparent-tm.webp">
-  <link rel="stylesheet" href="style.css?v=20261225-direct-receipt-download">
+  <link rel="stylesheet" href="style.css?v=20261225-browser-and-local-autofill">
 </head>
 
   
@@ -196,27 +196,30 @@
           <button id="continueToDetails" class="whatsapp-button continue-details" type="button">Continue to Place Order</button>
           <div id="deliveryFields" hidden>
             <div class="checkout-heading">Delivery details</div>
-            <label class="field-label" for="customerName">Full name <span class="required-mark">*</span></label>
-            <input id="customerName" class="customer-input" type="text" placeholder="Enter your full name" autocomplete="name" maxlength="100" required>
-            <!--label class="field-label" for="customerEmail">Email Address <span class="optional-mark">(optional)</span></label-->
-            <!--input id="customerEmail" class="customer-input" type="email" placeholder="Enter your email address" autocomplete="email"-->
-            <label class="field-label" for="mobileNumber">Mobile Number <span class="required-mark">*</span></label>
-            <input id="mobileNumber" class="customer-input" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" minlength="10" maxlength="10" placeholder="Enter 10-digit mobile number" autocomplete="tel-national" required>
-            <label class="field-label" for="houseBuilding">House No. / Building Name <span class="required-mark">*</span></label>
-            <input id="houseBuilding" class="customer-input" type="text" placeholder="House number or building name" autocomplete="address-line1" required>
-            <label class="field-label" for="landmark">Landmark</label>
-            <input id="landmark" class="customer-input" type="text" placeholder="Nearby landmark (optional)" autocomplete="off">
-            <label class="field-label" for="roadArea">Road Name / Area / Colony <span class="required-mark">*</span></label>
-            <input id="roadArea" class="customer-input" type="text" placeholder="Road, area or colony" autocomplete="address-line2" required>
-            <label class="field-label" for="pincode">Pincode <span class="required-mark">*</span></label>
-            <input id="pincode" class="customer-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="Enter 6-digit PIN code" autocomplete="postal-code" aria-describedby="pincodeFeedback" aria-invalid="false" required>
-            <small id="pincodeFeedback" class="pincode-feedback" data-status="info" aria-live="polite">Enter a 6-digit PIN code to fill City and State automatically.</small>
-            <label class="field-label" for="city">City / District <span class="required-mark">*</span></label>
-            <input id="city" class="customer-input auto-location-field" type="text" placeholder="Auto-filled from PIN code" autocomplete="address-level2" readonly required>
-            <label class="field-label" for="state">State <span class="required-mark">*</span></label>
-            <input id="state" class="customer-input auto-location-field" type="text" placeholder="Auto-filled from PIN code" autocomplete="address-level1" readonly required>
-            <button id="whatsappOrder" class="whatsapp-button" type="button"><span>◉</span> Place Order </button>
-            <small class="privacy-note">Your order details will be submitted to the configured order system.</small>
+            
+            <form id="customerDetailsForm" class="customer-details-form" autocomplete="on" novalidate>
+              <label class="field-label" for="customerName">Full name <span class="required-mark">*</span></label>
+              <input id="customerName" name="name" class="customer-input" type="text" placeholder="Enter your full name" autocomplete="section-shipping name" maxlength="100" required>
+              <!--label class="field-label" for="customerEmail">Email Address <span class="optional-mark">(optional)</span></label-->
+              <!--input id="customerEmail" name="email" class="customer-input" type="email" placeholder="Enter your email address" autocomplete="section-shipping email"-->
+              <label class="field-label" for="mobileNumber">Mobile Number <span class="required-mark">*</span></label>
+              <input id="mobileNumber" name="tel" class="customer-input" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" minlength="10" maxlength="10" placeholder="Enter 10-digit mobile number" autocomplete="section-shipping tel-national" required>
+              <label class="field-label" for="houseBuilding">House No. / Building Name <span class="required-mark">*</span></label>
+              <input id="houseBuilding" name="address-line1" class="customer-input" type="text" placeholder="House number or building name" autocomplete="section-shipping address-line1" required>
+              <label class="field-label" for="landmark">Landmark</label>
+              <input id="landmark" name="address-line3" class="customer-input" type="text" placeholder="Nearby landmark (optional)" autocomplete="section-shipping address-line3">
+              <label class="field-label" for="roadArea">Road Name / Area / Colony <span class="required-mark">*</span></label>
+              <input id="roadArea" name="address-line2" class="customer-input" type="text" placeholder="Road, area or colony" autocomplete="section-shipping address-line2" required>
+              <label class="field-label" for="pincode">Pincode <span class="required-mark">*</span></label>
+              <input id="pincode" name="postal-code" class="customer-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="Enter 6-digit PIN code" autocomplete="section-shipping postal-code" aria-describedby="pincodeFeedback" aria-invalid="false" required>
+              <small id="pincodeFeedback" class="pincode-feedback" data-status="info" aria-live="polite"></small>
+              <label class="field-label" for="city">City / District <span class="required-mark">*</span></label>
+              <input id="city" name="address-level2" class="customer-input auto-location-field" type="text" placeholder="Auto-filled from PIN code or browser address" autocomplete="section-shipping address-level2" required>
+              <label class="field-label" for="state">State <span class="required-mark">*</span></label>
+              <input id="state" name="address-level1" class="customer-input auto-location-field" type="text" placeholder="Auto-filled from PIN code or browser address" autocomplete="section-shipping address-level1" required>
+              <button id="whatsappOrder" class="whatsapp-button" type="button"><span>◉</span> Place Order </button>
+              <small class="privacy-note">Your order details will be submitted to the configured order system.</small>
+            </form>
           </div>
         </div>
       </div>
@@ -375,7 +378,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="pincode-serviceability.js"></script>
   <script src="products-data.js?v=20261029-video-icon-fix"></script>
-  <script src="script.js?v=20261225-direct-receipt-download"></script>
+  <script src="script.js?v=20261225-browser-and-local-autofill"></script>
   <script>
   // My Orders click compatibility bridge. The normal listener is installed by
   // script.js. This bridge covers a stale/partially loaded script without

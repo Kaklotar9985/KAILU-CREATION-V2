@@ -30,6 +30,85 @@ function isImageAvailable(src) {
 
 const PINCODE_DATA = window.KAILU_PINCODE_DATA || Object.create(null);
 
+// Customer autofill is intentionally browser-local. These delivery details are
+// stored only in this browser's localStorage and are never fetched from an API.
+const KAILU_CUSTOMER_DETAILS_STORAGE_KEY = "kailuCustomerDetailsLocalV1";
+const KAILU_CUSTOMER_DETAIL_FIELD_IDS = [
+  "customerName",
+  "mobileNumber",
+  "houseBuilding",
+  "landmark",
+  "roadArea",
+  "pincode",
+  "city",
+  "state"
+];
+
+function saveKailuCustomerDetailsLocally() {
+  try {
+    const details = {};
+    let hasAnyValue = false;
+    KAILU_CUSTOMER_DETAIL_FIELD_IDS.forEach(id => {
+      const field = document.getElementById(id);
+      if (!field) return;
+      const value = String(field.value ?? "");
+      details[id] = value;
+      if (value.trim()) hasAnyValue = true;
+    });
+
+    if (!hasAnyValue) {
+      window.localStorage.removeItem(KAILU_CUSTOMER_DETAILS_STORAGE_KEY);
+      return true;
+    }
+
+    window.localStorage.setItem(KAILU_CUSTOMER_DETAILS_STORAGE_KEY, JSON.stringify({
+      version: 1,
+      details
+    }));
+    return true;
+  } catch (error) {
+    // Storage may be disabled or full; checkout must continue to work normally.
+    console.warn("KAILU: Could not save customer details in this browser.", error);
+    return false;
+  }
+}
+
+function restoreKailuCustomerDetailsLocally() {
+  try {
+    const raw = window.localStorage.getItem(KAILU_CUSTOMER_DETAILS_STORAGE_KEY);
+    if (!raw) return false;
+
+    const saved = JSON.parse(raw);
+    if (!saved || saved.version !== 1 || !saved.details || typeof saved.details !== "object") {
+      return false;
+    }
+
+    let restoredAnyValue = false;
+    KAILU_CUSTOMER_DETAIL_FIELD_IDS.forEach(id => {
+      const field = document.getElementById(id);
+      const value = saved.details[id];
+      if (!field || typeof value !== "string") return;
+      field.value = value;
+      if (value.trim()) restoredAnyValue = true;
+      field.classList.remove("field-invalid");
+    });
+
+    // Recheck the saved PIN against the serviceability data bundled with this
+    // website. This lookup is local and does not request customer information online.
+    const savedPincode = document.getElementById("pincode");
+    if (savedPincode && /^[0-9]{6}$/.test(savedPincode.value.trim())) {
+      validatePincode();
+      saveKailuCustomerDetailsLocally();
+    }
+
+    return restoredAnyValue;
+  } catch (error) {
+    // A blocked/corrupt local profile is ignored; no remote lookup is attempted.
+    console.warn("KAILU: Could not restore customer details from this browser.", error);
+    return false;
+  }
+}
+
 function setPincodeFeedback(message, status = "info") {
   const feedback = $("#pincodeFeedback");
   if (!feedback) return;
@@ -72,7 +151,7 @@ function validatePincode(options = {}) {
     if (pin.length > 0) {
       setPincodeFeedback(`Enter ${Math.max(0, 6 - pin.length)} more digit${6 - pin.length === 1 ? "" : "s"} to look up City and State.`, "info");
     } else {
-      setPincodeFeedback("Enter a 6-digit PIN code to fill City and State automatically.", "info");
+      setPincodeFeedback("", "info");
     }
     return { valid: false, message: "Enter a valid 6-digit PIN code." };
   }
@@ -1521,6 +1600,10 @@ async function sendWhatsAppOrder() {
     showToast("Please enter a valid email address or leave it blank.");
     return;
   }
+  // Keep the latest valid checkout details on this device before order submission.
+  // The existing order submission flow below remains unchanged.
+  saveKailuCustomerDetailsLocally();
+
   if (!GOOGLE_SCRIPT_URL.startsWith("https://script.google.com/macros/s/") ||
       GOOGLE_SCRIPT_URL.includes("PASTE_YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE")) {
     showToast("Order system not connected. Add your Apps Script Web App URL in script.js.");
@@ -3091,6 +3174,37 @@ document.querySelectorAll(".customer-input").forEach(field => {
   field.addEventListener("input", () => field.classList.remove("field-invalid"));
 });
 
+// Save after the PIN-code field's own input handler has finished its local
+// validation and City/State autofill. No network request is used for this profile.
+document.addEventListener("input", event => {
+  if (event.target && event.target.matches && event.target.matches(".customer-input")) {
+    saveKailuCustomerDetailsLocally();
+  }
+});
+document.addEventListener("change", event => {
+  if (event.target && event.target.matches && event.target.matches(".customer-input")) {
+    saveKailuCustomerDetailsLocally();
+  }
+});
+
+// Some browsers apply a saved profile when a field is blurred. Save again at
+// focus-out so native browser Autofill is copied into KAILU's local profile too.
+document.addEventListener("focusout", event => {
+  if (event.target && event.target.matches && event.target.matches(".customer-input")) {
+    saveKailuCustomerDetailsLocally();
+  }
+});
+
+// Keep this form client-side only. It is used for browser-native Autofill and
+// never posts the profile to a server when the Enter key is pressed.
+const customerDetailsForm = $("#customerDetailsForm");
+if (customerDetailsForm) {
+  customerDetailsForm.addEventListener("submit", event => {
+    event.preventDefault();
+    saveKailuCustomerDetailsLocally();
+  });
+}
+
 const pincodeInput = $("#pincode");
 if (pincodeInput) {
   pincodeInput.addEventListener("input", () => {
@@ -3107,7 +3221,7 @@ if (pincodeInput) {
       const remaining = 6 - pincodeInput.value.length;
       setPincodeFeedback(`Enter ${remaining} more digit${remaining === 1 ? "" : "s"} to look up City and State.`, "info");
     } else {
-      setPincodeFeedback("Enter a 6-digit PIN code to fill City and State automatically.", "info");
+      setPincodeFeedback("", "info");
     }
   });
   pincodeInput.addEventListener("blur", () => {
@@ -3136,6 +3250,9 @@ if (continueToDetails) {
       }
       return;
     }
+    // Restore only from this browser's localStorage. If no local profile exists,
+    // the fields remain empty and the customer can enter their details normally.
+    restoreKailuCustomerDetailsLocally();
     $("#deliveryFields").hidden = false;
     scrollCartContentTo($("#deliveryFields"), { behavior:"smooth", block:"start" });
     const firstField = $("#customerName");
