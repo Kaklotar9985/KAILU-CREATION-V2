@@ -36,7 +36,7 @@
   <link rel="icon" type="image/png" href="images/kailu-logo-mark-tm.webp">
   <meta property="og:title" content="KAILU CREATION™ | Your Style, Our Creation">
   <meta property="og:image" content="images/kailu-logo-transparent-tm.webp">
-  <link rel="stylesheet" href="style.css?v=20261225-browser-and-local-autofill">
+  <link rel="stylesheet" href="style.css?v=20261226-product-page-layout">
 </head>
 
   
@@ -317,24 +317,26 @@
         <div class="detail-info-column">
           <span id="detailProductCategory" class="product-category">ETHNIC COLLECTION</span>
           <h2 id="detailProductName">Product name</h2>
-          <div id="detailProductRating" class="detail-product-rating"></div>
-          <div id="detailProductPricing" class="detail-product-pricing"></div>
+          <div class="detail-price-rating-row">
+            <div id="detailProductPricing" class="detail-product-pricing"></div>
+            <div id="detailProductRating" class="detail-product-rating"></div>
+          </div>
           <p id="detailProductStock" class="detail-product-stock">In Stock</p>
-          <div class="detail-field detail-color-field"><span class="detail-field-label">COLOR</span><span id="detailProductColor" class="detail-color-chip">As shown in photos</span></div>
+          <div class="detail-field detail-color-field"><span class="detail-field-label">COLOR</span></div>
           <div id="detailColorOptions" class="detail-color-options" role="group" aria-label="Choose color variant"></div>
           <div class="detail-size-section">
             <span class="detail-field-label">SELECT SIZE</span>
             <div id="detailSizeOptions" class="detail-size-options" role="group" aria-label="Select an available clothing size"></div>
             <p id="detailSizeError" class="detail-size-error" role="alert" hidden>Please select a size before continuing.</p>
           </div>
-          <p id="detailProductSku" class="detail-product-sku">SKU:</p>
-          <p class="detail-product-fabric"><strong>Fabric:</strong> <span id="detailProductFabric">Rayon</span></p>
-          <p id="detailProductDescription" class="detail-product-description"></p>
           <div class="detail-quantity-row"><strong>Quantity</strong><div class="detail-quantity-control"><button type="button" data-detail-quantity="-1" aria-label="Decrease quantity">−</button><span id="detailQuantity">1</span><button type="button" data-detail-quantity="1" aria-label="Increase quantity">＋</button></div></div>
           <div class="detail-product-actions">
             <button type="button" class="detail-add-button" data-detail-add>＋ Add to Cart</button>
             <button type="button" class="detail-buy-button" data-detail-buy>Buy Now</button>
           </div>
+          <p id="detailProductSku" class="detail-product-sku">SKU:</p>
+          <p class="detail-product-fabric"><strong>Fabric:</strong> <span id="detailProductFabric">Rayon</span></p>
+          <p id="detailProductDescription" class="detail-product-description"></p>
           <p class="detail-cod-note">✓ Cash on Delivery (COD) available. Delivery and final availability will be confirmed when placing the order.</p>
         </div>
       </div>

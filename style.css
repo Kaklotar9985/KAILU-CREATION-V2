@@ -4715,3 +4715,197 @@ body.exit-confirm-open { overflow: hidden !important; }
     flex: 0 0 auto;
   }
 }
+
+
+/* KAILU product detail layout: match the supplied New Photo reference. */
+.detail-media-column > .detail-product-rating {
+  align-self: flex-end;
+  justify-content: flex-end;
+  width: 100%;
+  margin: 0 0 2px;
+  text-align: right;
+}
+.detail-info-column > .product-category {
+  display: block;
+  margin: 0 0 7px;
+}
+.detail-info-column h2 {
+  margin: 0 0 16px;
+}
+.detail-info-column > .detail-product-pricing {
+  margin-bottom: 29px;
+}
+/* Inventory remains data-driven for size availability and ordering, but its
+   separate summary line is intentionally not displayed in the product view. */
+.detail-info-column > .detail-product-stock {
+  display: none !important;
+}
+.detail-color-field {
+  display: block;
+  margin: 0;
+}
+.detail-color-options {
+  gap: 8px;
+  margin: 10px 0 22px;
+}
+.detail-color-button.selected {
+  border: 2px solid #123e32;
+  background: #123e32;
+  color: #fff;
+  padding: 7px 10px;
+  font-weight: 800;
+}
+.detail-size-section {
+  margin: 0 0 27px;
+}
+.detail-size-options .size-button.selected {
+  background: #123e32 !important;
+  color: #fff !important;
+}
+.detail-quantity-row {
+  margin: 0 0 18px;
+}
+.detail-product-actions {
+  margin-bottom: 24px;
+}
+.detail-product-actions button {
+  min-height: 58px;
+  border-radius: 9px;
+}
+.detail-product-sku {
+  margin: 0 0 12px;
+}
+.detail-product-fabric {
+  margin: 0 0 12px;
+}
+.detail-product-description {
+  margin: 0 0 20px;
+  line-height: 1.7;
+}
+.detail-cod-note {
+  margin-top: 0;
+}
+
+@media (max-width: 760px) {
+  .detail-media-column > .detail-product-rating {
+    margin: 1px 0 0;
+  }
+  .detail-info-column {
+    padding-top: 16px;
+  }
+  .detail-info-column h2 {
+    margin-right: 42px;
+    margin-bottom: 15px;
+  }
+  .detail-info-column > .detail-product-pricing {
+    margin-bottom: 26px;
+  }
+  .detail-size-section {
+    margin-bottom: 25px;
+  }
+  .detail-product-actions {
+    gap: 9px;
+    margin-bottom: 23px;
+  }
+  .detail-product-actions button {
+    min-height: 56px;
+  }
+}
+
+@media (max-width: 420px) {
+  .detail-media-column > .detail-product-rating {
+    font-size: 12px !important;
+  }
+  .detail-info-column {
+    padding-top: 15px;
+  }
+  .detail-info-column h2 {
+    font-size: 24px;
+    margin-right: 42px;
+  }
+  .detail-color-options {
+    gap: 6px;
+    margin-bottom: 20px;
+  }
+  .detail-color-button {
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+  .detail-color-button.selected {
+    padding: 7px 9px;
+  }
+  .detail-product-actions {
+    gap: 8px;
+  }
+  .detail-product-actions button {
+    min-height: 52px;
+    padding: 10px 7px;
+    font-size: 11px !important;
+  }
+}
+
+
+/* KAILU focused placement refinement from the latest annotated reference:
+   rating sits on the right side of the price row; quantity label aligns
+   with the marked inset while its stepper remains at the far right. */
+.detail-price-rating-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 29px;
+}
+.detail-price-rating-row > .detail-product-pricing {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 !important;
+}
+.detail-price-rating-row > .detail-product-rating {
+  flex: 0 0 auto;
+  align-self: center;
+  justify-content: flex-end;
+  margin: 0 !important;
+  white-space: nowrap;
+  text-align: right;
+}
+.detail-quantity-row > strong {
+  margin-left: 0 !important;
+}
+@media (max-width: 760px) {
+  .detail-price-rating-row {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-bottom: 26px;
+  }
+  .detail-price-rating-row > .detail-product-pricing {
+    flex: 1 1 220px;
+  }
+  .detail-price-rating-row > .detail-product-rating {
+    margin-left: auto !important;
+    font-size: 12px !important;
+  }
+  .detail-quantity-row > strong {
+    margin-left: 0 !important;
+  }
+}
+
+
+/* Product detail: keep the quantity +/- selector beside its label,
+   matching the requested green-marked position. */
+.detail-info-column .detail-quantity-row {
+  justify-content: flex-start !important;
+  gap: 16px !important;
+}
+.detail-info-column .detail-quantity-row > strong {
+  flex: 0 0 auto;
+  margin-left: 0 !important;
+}
+.detail-info-column .detail-quantity-control {
+  display: grid;
+  grid-template-columns: 40px 42px 40px;
+  flex: 0 0 auto;
+  margin-left: 0 !important;
+}
