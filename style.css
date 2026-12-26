@@ -4909,3 +4909,45 @@ body.exit-confirm-open { overflow: hidden !important; }
   flex: 0 0 auto;
   margin-left: 0 !important;
 }
+
+
+/* Product detail: align dynamic customer rating on the same line as the category label. */
+.detail-category-rating-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 7px;
+}
+.detail-category-rating-row > .product-category {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+.detail-category-rating-row > .detail-product-rating {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  margin: 0 !important;
+  white-space: nowrap;
+  text-align: right;
+  color: #6d766f;
+  font-size: 13px;
+}
+.detail-category-rating-row > .detail-product-rating > span:first-child {
+  color: #d99016;
+  font-size: 17px;
+}
+.detail-category-rating-row > .detail-product-rating strong {
+  color: #33473c;
+  font-weight: 700;
+}
+@media (max-width: 420px) {
+  .detail-category-rating-row { gap: 8px; }
+  .detail-category-rating-row > .detail-product-rating { font-size: 12px !important; }
+}
