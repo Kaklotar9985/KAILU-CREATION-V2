@@ -3911,6 +3911,19 @@ function renderTrackingOrders() {
         </form></section>`)
       : "";
 
+    // Keep customer actions beside the payment information, aligned to the right.
+    const orderActionsMarkup = statusLower === "cancelled"
+      ? `<div class="tracking-order-actions tracking-order-actions-side tracking-cancelled-actions"><button class="tracking-reorder-button" type="button" data-reorder-order="${escapeHtml(order.orderId)}">↻ Re Order</button></div>`
+      : editable
+        ? `<div class="tracking-order-actions tracking-order-actions-side"><button class="tracking-edit-button" type="button" data-edit-order="${escapeHtml(order.orderId)}">Edit Order</button><button class="tracking-cancel-button" type="button" data-cancel-order="${escapeHtml(order.orderId)}">Cancel Order</button></div>`
+        : "";
+    const orderDisabledMarkup = statusLower !== "cancelled" && !editable
+      ? `<div class="tracking-disabled-note">${isDelivered ? "This order has been delivered. Edit and Cancel are unavailable." : (awbId || ["shipping", "shipped", "out for delivery"].includes(statusLower)) ? "Shipping has started. Edit and Cancel are unavailable." : "Order changes are unavailable."}</div>`
+      : "";
+    const cancellationReasonMarkup = statusLower === "cancelled" && order.cancelReason
+      ? `<div class="tracking-cancel-reason"><strong>Cancellation Reason:</strong><span>${escapeHtml(trackingDisplayCancelReason(order.cancelReason))}</span></div>`
+      : "";
+
     return `<article class="tracking-order-card" data-order-id="${escapeHtml(order.orderId)}">
       <div class="tracking-order-top"><div><div class="tracking-order-id">${escapeHtml(order.orderId)}</div><div class="tracking-order-date">${escapeHtml(order.orderDate || "Date not available")}</div></div><span class="tracking-status-badge ${statusClass}">${escapeHtml(statusText)}</span></div>
       ${renderTrackingProgress(status)}
@@ -3921,16 +3934,13 @@ function renderTrackingOrders() {
             <div class="tracking-info-block"><strong>Payment Method</strong><span>${escapeHtml(order.paymentMethod || "—")}</span></div>
             ${awbId ? `<div class="tracking-info-block tracking-awb-block"><strong>AWB ID</strong><div class="tracking-awb-row"><span class="tracking-awb-value">${escapeHtml(awbId)}</span><button class="tracking-awb-copy" type="button" data-copy-awb="${escapeHtml(awbId)}" aria-label="Copy AWB ID" title="Copy AWB ID"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="8" y="8" width="11" height="13" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h3"></path></svg></button></div><a class="tracking-shadowfax-link" href="https://www.shadowfax.in/track" target="_blank" rel="noopener noreferrer">Track on Shadowfax ↗</a></div>` : ""}
           </div>
+          ${cancellationReasonMarkup}
           ${reviewMarkup}
+          ${orderActionsMarkup}
         </aside>
       </div>
       <div class="tracking-order-total"><span>Order Total</span><strong>${trackingMoney(order.total)}</strong></div>
-      ${statusLower === "cancelled" && order.cancelReason ? `<div class="tracking-cancel-reason"><strong>Cancellation Reason:</strong><span>${escapeHtml(trackingDisplayCancelReason(order.cancelReason))}</span></div>` : ""}
-      ${statusLower === "cancelled"
-        ? `<div class="tracking-order-actions tracking-cancelled-actions"><button class="tracking-reorder-button" type="button" data-reorder-order="${escapeHtml(order.orderId)}">↻ Re Order</button></div>`
-        : editable
-          ? `<div class="tracking-order-actions"><button class="tracking-edit-button" type="button" data-edit-order="${escapeHtml(order.orderId)}">Edit Order</button><button class="tracking-cancel-button" type="button" data-cancel-order="${escapeHtml(order.orderId)}">Cancel Order</button></div>`
-          : `<div class="tracking-disabled-note">${isDelivered ? "This order has been delivered. Edit and Cancel are unavailable." : (awbId || ["shipping", "shipped", "out for delivery"].includes(statusLower)) ? "Shipping has started. Edit and Cancel are unavailable." : "Order changes are unavailable."}</div>`}
+      ${orderDisabledMarkup}
     </article>`;
   }).join("");
 }

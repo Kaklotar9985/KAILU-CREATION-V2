@@ -4671,3 +4671,47 @@ body.exit-confirm-open { overflow: hidden !important; }
   font-size: 10px;
   line-height: 1.45;
 }
+
+
+/* My Orders: place Re Order / Edit Order / Cancel Order on the right side of order details. */
+.tracking-order-side-panel .tracking-cancel-reason {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #6b4a3d;
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.tracking-order-side-panel .tracking-cancel-reason strong {
+  color: #8d4c3e;
+  font-size: 10px;
+}
+.tracking-order-actions-side {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: auto;
+  padding: 0;
+}
+.tracking-order-actions-side button {
+  flex: 0 0 auto;
+}
+.tracking-order-actions-side.tracking-cancelled-actions {
+  padding-top: 0;
+}
+@media (max-width: 650px) {
+  .tracking-order-actions-side {
+    justify-content: flex-end;
+    padding: 0;
+  }
+}
+@media (max-width: 360px) {
+  .tracking-order-actions-side button {
+    flex: 0 0 auto;
+  }
+}
