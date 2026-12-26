@@ -4951,3 +4951,242 @@ body.exit-confirm-open { overflow: hidden !important; }
   .detail-category-rating-row { gap: 8px; }
   .detail-category-rating-row > .detail-product-rating { font-size: 12px !important; }
 }
+
+/* ========================================================================
+   KAILU CREATION — Premium visual finish for Shop Catalogs > More Details
+   VISUAL-ONLY OVERRIDE: preserves all existing positions, dimensions,
+   spacing, typography sizes, grid/flex rules and responsive layout.
+   ======================================================================== */
+.catalog-details-backdrop {
+  background: rgba(8, 24, 18, .72);
+  backdrop-filter: blur(7px) saturate(112%);
+}
+
+.catalog-details-panel {
+  background: #fffefa;
+  box-shadow:
+    0 30px 100px rgba(4, 20, 14, .30),
+    0 0 0 1px rgba(190, 158, 99, .24),
+    inset 0 1px 0 rgba(255, 255, 255, .95);
+}
+
+.catalog-details-close {
+  border-color: #d9c99f;
+  background: linear-gradient(145deg, #fffefa, #f4efe3);
+  color: #153f33;
+  box-shadow: 0 5px 18px rgba(24, 56, 43, .12), inset 0 1px 0 #fff;
+  transition: background .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.catalog-details-close:hover {
+  border-color: #b99757;
+  background: linear-gradient(145deg, #173f33, #245c48);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(20, 62, 50, .22);
+}
+
+.detail-media-column {
+  background: linear-gradient(145deg, #fcfaf5 0%, #f4f0e6 100%);
+}
+.detail-media-stage {
+  background: linear-gradient(145deg, #f7f3e9 0%, #eee8db 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(181, 151, 91, .18),
+    0 10px 28px rgba(44, 54, 42, .07);
+}
+.detail-gallery-nav {
+  border-color: rgba(190, 160, 105, .52);
+  background: rgba(255, 254, 250, .96);
+  color: #153f33;
+  box-shadow: 0 5px 16px rgba(27, 48, 37, .14);
+  transition: background .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.detail-gallery-nav:hover {
+  border-color: #b9985c;
+  background: #173f33;
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(20, 62, 50, .22);
+}
+.detail-gallery-dot {
+  background: #d5cbb5;
+  transition: background .2s ease, box-shadow .2s ease;
+}
+.detail-gallery-dot.active {
+  background: #174638;
+  box-shadow: 0 0 0 2px rgba(190, 157, 91, .22);
+}
+.detail-gallery-dot.detail-gallery-video-dot {
+  border-color: #c7b17d;
+  background: #f8f3e8;
+  color: #174638;
+}
+.detail-gallery-dot.detail-gallery-video-dot.active {
+  border-color: #b99757;
+  background: linear-gradient(135deg, #173f33, #28634d);
+  color: #fff;
+}
+
+.detail-info-column {
+  background: linear-gradient(155deg, #fffefa 0%, #fff 58%, #fcfaf5 100%);
+  color: #253c32;
+}
+.detail-info-column h2 {
+  color: #123f32;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .8);
+}
+.detail-category-rating-row > .product-category {
+  color: #9a7840;
+}
+.detail-category-rating-row > .detail-product-rating,
+.detail-product-rating {
+  color: #73796f;
+}
+.detail-category-rating-row > .detail-product-rating > span:first-child,
+.detail-product-rating > span:first-child {
+  color: #c59636;
+  text-shadow: 0 1px 0 rgba(197, 150, 54, .12);
+}
+.detail-category-rating-row > .detail-product-rating strong,
+.detail-product-rating strong {
+  color: #263f34;
+}
+.detail-product-pricing > strong {
+  color: #123f32;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .9);
+}
+.detail-mrp {
+  color: #85877f;
+}
+.detail-discount {
+  background: linear-gradient(135deg, #fbf0dc, #f4e3c3);
+  color: #96601e;
+  box-shadow: inset 0 0 0 1px rgba(184, 139, 62, .14);
+}
+.detail-product-stock {
+  color: #24764d;
+}
+.detail-field-label {
+  color: #244638;
+}
+
+.detail-color-button {
+  border-color: #d9ceb8;
+  background: linear-gradient(180deg, #fffefa, #f8f5ee);
+  color: #34463b;
+  box-shadow: 0 2px 6px rgba(42, 54, 43, .045), inset 0 1px 0 #fff;
+  transition: background .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.detail-color-button:hover:not(:disabled) {
+  border-color: #b99b65;
+  background: #f7f1e4;
+  color: #173f33;
+  box-shadow: 0 3px 9px rgba(58, 60, 42, .09);
+}
+.detail-color-button.selected {
+  border-color: #b99757;
+  background: linear-gradient(135deg, #173f33, #28634d);
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(20, 62, 50, .18), inset 0 1px 0 rgba(255, 255, 255, .13);
+}
+.detail-color-button:disabled {
+  background: #f1eee7;
+  color: #98968e;
+}
+
+.detail-size-options .size-button {
+  border-color: #d9ceb8;
+  background: linear-gradient(180deg, #fffefa, #f7f4ed);
+  color: #34463b;
+  box-shadow: 0 2px 6px rgba(42, 54, 43, .045), inset 0 1px 0 #fff;
+  transition: background .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.detail-size-options .size-button:hover:not(:disabled):not(.selected) {
+  border-color: #b99b65;
+  background: #f7f1e4;
+  color: #173f33;
+  box-shadow: 0 3px 9px rgba(58, 60, 42, .09);
+}
+.detail-size-options .size-button.selected {
+  border-color: #c3a365 !important;
+  background: linear-gradient(135deg, #173f33, #28634d) !important;
+  color: #fff !important;
+  box-shadow: 0 3px 11px rgba(20, 62, 50, .20), inset 0 1px 0 rgba(255, 255, 255, .13) !important;
+}
+.detail-size-options .size-button:disabled,
+.detail-size-options .size-button.size-out-of-stock {
+  background: #f1eee7;
+  color: #99968d;
+}
+.detail-size-options .size-button:focus-visible,
+.detail-color-button:focus-visible {
+  outline-color: #bd9957;
+  box-shadow: 0 0 0 3px rgba(189, 153, 87, .18);
+}
+
+.detail-quantity-control {
+  border-color: #d8c9a8;
+  box-shadow: 0 2px 8px rgba(42, 54, 43, .06);
+}
+.detail-quantity-control button {
+  background: linear-gradient(180deg, #f8f5ed, #eee9dc);
+  color: #174638;
+  transition: background .2s ease, color .2s ease;
+}
+.detail-quantity-control button:hover {
+  background: #174638;
+  color: #fff;
+}
+.detail-quantity-control span {
+  background: #fffefa;
+  color: #243f33;
+}
+
+.detail-product-actions button {
+  transition: background .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.detail-add-button {
+  border-color: #b9cbbd;
+  background: linear-gradient(135deg, #f2f7f1, #e6efe5);
+  color: #174638;
+  box-shadow: 0 4px 12px rgba(30, 75, 54, .07), inset 0 1px 0 rgba(255, 255, 255, .92);
+}
+.detail-add-button:hover {
+  border-color: #9bb69f;
+  background: linear-gradient(135deg, #e6f0e5, #dce9dc);
+  color: #103c2f;
+  box-shadow: 0 6px 16px rgba(30, 75, 54, .12);
+}
+.detail-buy-button {
+  border-color: #b99757;
+  background: linear-gradient(115deg, #123e32 0%, #1b4c3b 58%, #28634d 100%);
+  color: #fff;
+  box-shadow: 0 5px 15px rgba(18, 62, 50, .19), inset 0 1px 0 rgba(255, 255, 255, .10);
+}
+.detail-buy-button:hover {
+  border-color: #d0b477;
+  background: linear-gradient(115deg, #0e352a 0%, #174633 58%, #225941 100%);
+  color: #fff;
+  box-shadow: 0 7px 19px rgba(18, 62, 50, .25), inset 0 1px 0 rgba(255, 255, 255, .12);
+}
+.detail-product-sku {
+  color: #8a8a80;
+}
+.detail-product-fabric {
+  color: #536257;
+}
+.detail-product-fabric strong {
+  color: #234637;
+}
+.detail-product-description {
+  color: #6e776e;
+}
+.detail-cod-note {
+  color: #7b8176;
+}
+
+.catalog-details-close:focus-visible,
+.detail-gallery-nav:focus-visible,
+.detail-product-actions button:focus-visible,
+.detail-quantity-control button:focus-visible {
+  outline: 2px solid #bd9957;
+  outline-offset: 3px;
+}
