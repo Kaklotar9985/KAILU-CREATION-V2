@@ -764,9 +764,18 @@ function cancelCustomerOrder_(sheet, order, p) {
   const updatedColumn = getHeaderColumn_(map, "Last Updated");
   const now = new Date();
   if (!statusColumn || !cancelColumn || !reasonColumn) throw new Error("Cancellation fields are not configured in the Sheet.");
+
+  // The Cancel Reason column is intentionally free text. Older versions of
+  // this Sheet used a dropdown validation list, which can reject customer-
+  // written reasons. Remove only that column's validation rules, preserving
+  // every existing cell value and all validations in other columns.
+  const maxRows = Math.max(2, sheet.getMaxRows());
+  sheet.getRange(2, reasonColumn, maxRows - 1, 1).clearDataValidations();
+
+  const reasonCell = sheet.getRange(order.rowNumber, reasonColumn);
+  reasonCell.setNumberFormat("@").setValue(safeCell_(storedReason));
   sheet.getRange(order.rowNumber, statusColumn).setValue("Cancelled");
   sheet.getRange(order.rowNumber, cancelColumn).setValue(now).setNumberFormat("dd/MM/yyyy HH:mm:ss");
-  sheet.getRange(order.rowNumber, reasonColumn).setValue(safeCell_(storedReason));
   if (updatedColumn) sheet.getRange(order.rowNumber, updatedColumn).setValue(now).setNumberFormat("dd/MM/yyyy HH:mm:ss");
   return { ok: true, message: "Order cancelled successfully.", orderId: order.orderId, status: "Cancelled", cancelReason: storedReason };
 }
